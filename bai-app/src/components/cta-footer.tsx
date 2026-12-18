@@ -4,26 +4,26 @@ const footerCols = [
   {
     title: "Platform",
     links: [
-      { label: "AI Marketplace", href: "/register/client" },
-      { label: "Agent Registration", href: "/register/agent" },
+      { label: "AI Marketplace", href: "/client/register" },
+      { label: "Agent Registration", href: "/agent/register" },
       { label: "Security Environments", href: "/login" },
-      { label: "Pricing", href: "/register/client" },
+      { label: "Pricing", href: "/client/register" },
     ],
   },
   {
     title: "Portals",
     links: [
       { label: "Admin Portal", href: "/admin/login" },
-      { label: "Client Portal", href: "/login" },
-      { label: "AI Agent Portal", href: "/login" },
+      { label: "Client Portal", href: "/client/login" },
+      { label: "AI Agent Portal", href: "/agent/login" },
     ],
   },
   {
     title: "Account",
     links: [
       { label: "Sign In", href: "/login" },
-      { label: "Register as Client", href: "/register/client" },
-      { label: "Register an Agent", href: "/register/agent" },
+      { label: "Register as Client", href: "/client/register" },
+      { label: "Register an Agent", href: "/agent/register" },
       { label: "Forgot Password", href: "/forgot-password" },
     ],
   },
@@ -46,13 +46,13 @@ export function CtaFooter() {
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
-                href="/register/client"
+                href="/client/register"
                 className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-white px-6 text-[14px] font-medium text-[#0E1020] shadow transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto"
               >
                 Get Started
               </Link>
               <Link
-                href="/register/agent"
+                href="/agent/register"
                 className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md border border-white/25 bg-transparent px-6 text-[14px] font-medium text-white shadow-sm transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto"
               >
                 Register an Agent

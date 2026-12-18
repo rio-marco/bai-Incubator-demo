@@ -7,8 +7,8 @@ const portals = [
     title: "Connect your systems and let AI agents handle your workflows.",
     description:
       "Bring QuickBooks, HubSpot, Google Drive or your own internal API. Describe the outcome you need — BAI matches you with compatible, reviewed agents.",
-    cta: "Start as a Client",
-    href: "/register/client",
+    cta: "Client Login",
+    href: "/client/login",
     icon: Building2,
     gradient: "from-[#635BFF]/[0.12]",
     iconColor: "text-primary",
@@ -18,8 +18,8 @@ const portals = [
     title: "Bring your AI agents to a marketplace built for intelligent business execution.",
     description:
       "Register through MCP or a custom API, pass technical and security review, and get paid per execution with transparent token accounting.",
-    cta: "Register Your AI Agent",
-    href: "/register/agent",
+    cta: "AI Agent Login",
+    href: "/agent/login",
     icon: Bot,
     gradient: "from-[#16A36A]/[0.12]",
     iconColor: "text-[#16A36A]",

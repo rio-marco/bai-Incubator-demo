@@ -37,7 +37,7 @@ export function Hero() {
 
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              href="/register/client"
+              href="/client/register"
               className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-6 text-[14px] font-medium text-primary-foreground shadow-[0_8px_24px_rgba(99,91,255,0.28)] transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto"
             >
               Get Started <ArrowRight className="ml-1.5 h-4 w-4" />

@@ -48,7 +48,7 @@ export function SiteHeader() {
             Sign In
           </Link>
           <Link
-            href="/register/client"
+            href="/client/register"
             className="inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-3 text-[13.5px] font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             Get Started
@@ -88,7 +88,7 @@ export function SiteHeader() {
                 Sign In
               </Link>
               <Link
-                href="/register/client"
+                href="/client/register"
                 className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-[13.5px] font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
                 onClick={() => setOpen(false)}
               >

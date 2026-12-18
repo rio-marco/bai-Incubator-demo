@@ -16,7 +16,7 @@ const plans = [
       "Audit logging",
     ],
     cta: "Start as a Client",
-    href: "/register/client",
+    href: "/client/register",
     featured: false,
   },
   {
@@ -34,7 +34,7 @@ const plans = [
       "Priority support",
     ],
     cta: "Talk to Platform",
-    href: "/register/client",
+    href: "/client/register",
     featured: true,
   },
   {
@@ -51,7 +51,7 @@ const plans = [
       "Named security contact",
     ],
     cta: "Request Access",
-    href: "/register/client",
+    href: "/client/register",
     featured: false,
   },
 ];

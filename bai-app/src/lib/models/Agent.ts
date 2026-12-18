@@ -3,19 +3,35 @@ import { AGENT_STATUS } from "@/constants/status";
 
 const agentSchema = new Schema(
   {
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
     passwordHash: { type: String, required: true, select: false },
     organizationName: { type: String, required: true, trim: true },
     contactPerson: { type: String, required: true, trim: true },
     country: { type: String, default: "" },
     organizationType: { type: String, default: "" },
     website: { type: String, default: "" },
-    status: { type: Number, enum: Object.values(AGENT_STATUS), default: AGENT_STATUS.PENDING, required: true },
+    status: {
+      type: Number,
+      enum: Object.values(AGENT_STATUS),
+      default: AGENT_STATUS.PENDING,
+      required: true,
+    },
+    emailVerifiedAt: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
 
-export type AgentDocument = InferSchemaType<typeof agentSchema> & { _id: mongoose.Types.ObjectId };
+export type AgentDocument = InferSchemaType<typeof agentSchema> & {
+  _id: mongoose.Types.ObjectId;
+};
 export const Agent: Model<AgentDocument> =
-  (mongoose.models.Agent as Model<AgentDocument>) || mongoose.model<AgentDocument>("Agent", agentSchema);
+  (mongoose.models.Agent as Model<AgentDocument>) ||
+  mongoose.model<AgentDocument>("Agent", agentSchema);

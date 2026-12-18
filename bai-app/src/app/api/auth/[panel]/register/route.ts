@@ -5,6 +5,7 @@ import { User } from "@/lib/models/User";
 import { Agent } from "@/lib/models/Agent";
 import { OtpVerification } from "@/lib/models/OtpVerification";
 import { generateOtp, getOtpExpiry, sendOtpEmail } from "@/lib/email/otp";
+import { OTP_TYPE, USER_TYPE } from "@/constants/status";
 
 export const runtime = "nodejs";
 
@@ -34,21 +35,27 @@ export async function POST(
     }
 
     await connectDB();
+
+    let registeredUser: any = null;
+
     if (panel === "agent") {
       const organizationName = String(body.organizationName || "").trim();
       const contactPerson = String(body.contactPerson || "").trim();
+
       if (!organizationName || !contactPerson) {
         return NextResponse.json(
           { error: "Organization name and contact person are required." },
           { status: 400 },
         );
       }
+
       if (await Agent.exists({ email })) {
         return NextResponse.json(
           { error: "An account with this email already exists." },
           { status: 409 },
         );
       }
+
       const agent = await Agent.create({
         email,
         passwordHash: await hashPassword(password),
@@ -58,43 +65,34 @@ export async function POST(
         organizationType: String(body.organizationType || "").trim(),
         website: String(body.website || "").trim(),
       });
-      return NextResponse.json(
-        {
-          ok: true,
-          panel,
-          message:
-            "Agent application submitted. Your account will be available after approval.",
-          account: {
-            id: String(agent._id),
-            email: agent.email,
-            status: agent.status,
-          },
-        },
-        { status: 201 },
-      );
-    }
 
-    const name = String(body.name || "").trim();
-    if (!name)
-      return NextResponse.json(
-        { error: "Primary contact name is required." },
-        { status: 400 },
-      );
-    if (await User.exists({ email })) {
-      return NextResponse.json(
-        { error: "An account with this email already exists." },
-        { status: 409 },
-      );
-    }
+      registeredUser = agent;
+    } else if (panel === "client") {
+      const name = String(body.name || "").trim();
+      if (!name)
+        return NextResponse.json(
+          { error: "Primary contact name is required." },
+          { status: 400 },
+        );
 
-    const user = await User.create({
-      email,
-      passwordHash: await hashPassword(password),
-      name,
-      companyName: String(body.companyName || "").trim(),
-      country: String(body.country || "").trim(),
-      companySize: String(body.companySize || "").trim(),
-    });
+      if (await User.exists({ email })) {
+        return NextResponse.json(
+          { error: "An account with this email already exists." },
+          { status: 409 },
+        );
+      }
+
+      const user = await User.create({
+        email,
+        passwordHash: await hashPassword(password),
+        name,
+        companyName: String(body.companyName || "").trim(),
+        country: String(body.country || "").trim(),
+        companySize: String(body.companySize || "").trim(),
+      });
+
+      registeredUser = user;
+    }
 
     const otp = generateOtp();
     try {
@@ -105,14 +103,17 @@ export async function POST(
           code: otp,
           expiresAt: getOtpExpiry(),
           attempts: 0,
+          otpType: OTP_TYPE.REGISTER,
+          userType: panel === "agent" ? USER_TYPE.AGENT : USER_TYPE.USER,
           lastSentAt: new Date(),
         },
         { upsert: true, new: true, setDefaultsOnInsert: true },
       );
+
       await sendOtpEmail(email, otp);
     } catch (mailError) {
       await Promise.all([
-        User.deleteOne({ _id: user._id }),
+        User.deleteOne({ _id: registeredUser._id }),
         OtpVerification.deleteOne({ email }),
       ]);
       throw mailError;
@@ -123,7 +124,10 @@ export async function POST(
         ok: true,
         panel,
         message: "Verification code sent to your email address.",
-        account: { id: String(user._id), email: user.email },
+        account: {
+          id: String(registeredUser._id),
+          email: registeredUser.email,
+        },
       },
       { status: 201 },
     );

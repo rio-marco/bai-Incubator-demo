@@ -1,15 +1,7 @@
-import mongoose, { Schema, type Model } from "mongoose";
+import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
+import { OTP_TYPE, USER_TYPE } from "@/constants/status";
 
-export interface OtpVerificationDocument {
-  email: string;
-  code: string;
-  expiresAt: Date;
-  attempts: number;
-  lastSentAt: Date;
-  createdAt: Date;
-}
-
-const otpSchema = new Schema<OtpVerificationDocument>(
+const otpSchema = new Schema(
   {
     email: {
       type: String,
@@ -21,12 +13,29 @@ const otpSchema = new Schema<OtpVerificationDocument>(
     code: { type: String, required: true },
     expiresAt: { type: Date, required: true },
     attempts: { type: Number, default: 0, required: true },
+    otpType: {
+      type: Number,
+      enum: Object.values(OTP_TYPE),
+      default: OTP_TYPE.REGISTER,
+      required: true,
+    },
+    userType: {
+      type: Number,
+      enum: Object.values(USER_TYPE),
+      default: USER_TYPE.USER,
+      required: true,
+    },
     lastSentAt: { type: Date, required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
+
 otpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-export const OtpVerification: Model<OtpVerificationDocument> =
-  (mongoose.models.OtpVerification as Model<OtpVerificationDocument>) ||
-  mongoose.model<OtpVerificationDocument>("OtpVerification", otpSchema);
+export type OTPVerificationDocument = InferSchemaType<typeof otpSchema> & {
+  _id: mongoose.Types.ObjectId;
+};
+
+export const OtpVerification: Model<OTPVerificationDocument> =
+  (mongoose.models.OtpVerification as Model<OTPVerificationDocument>) ||
+  mongoose.model<OTPVerificationDocument>("OtpVerification", otpSchema);

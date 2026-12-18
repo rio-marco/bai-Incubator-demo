@@ -39,12 +39,21 @@ export function VerifyOtpForm() {
   return (
     <AuthShell>
       <div className="mt-10">
-        <h1 className="text-[26px] font-semibold tracking-tight text-foreground">Verify your email</h1>
+        <h1 className="text-[26px] font-semibold tracking-tight text-foreground">
+          Verify your email
+        </h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
-          Enter the 6-digit code sent to <strong>{email || "your email address"}</strong>. The code expires in 5 minutes.
+          Enter the 6-digit code sent to{" "}
+          <strong>{email || "your email address"}</strong>. The code expires in
+          5 minutes.
         </p>
         <form className="mt-8 space-y-4" onSubmit={onSubmit}>
-          <label htmlFor="otp" className="block text-[12.5px] font-medium text-foreground">Verification code</label>
+          <label
+            htmlFor="otp"
+            className="block text-[12.5px] font-medium text-foreground"
+          >
+            Verification code
+          </label>
           <input
             id="otp"
             name="otp"
@@ -54,17 +63,39 @@ export function VerifyOtpForm() {
             pattern="[0-9]{6}"
             maxLength={6}
             value={otp}
-            onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            onChange={(event) =>
+              setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))
+            }
             required
             className="h-12 w-full rounded-lg border border-border bg-white px-3 text-center text-xl tracking-[0.5em] text-foreground outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
             placeholder="••••••"
           />
-          {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/[0.06] px-3 py-2 text-[12px] text-destructive">{error}</p>}
-          <button type="submit" disabled={loading || !email || otp.length !== 6} className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-[13.5px] font-medium text-primary-foreground disabled:opacity-60">
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/20 bg-destructive/[0.06] px-3 py-2 text-[12px] text-destructive"
+            >
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={loading || !email || otp.length !== 6}
+            className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-[13.5px] font-medium text-primary-foreground disabled:opacity-60"
+          >
             {loading ? "Verifying..." : "Verify email"}
           </button>
         </form>
-        <p className="mt-7 text-[12.5px] text-muted-foreground">Wrong email? <Link className="font-medium text-primary hover:underline" href="/client/register">Register again</Link>.</p>
+        <p className="mt-7 text-[12.5px] text-muted-foreground">
+          Wrong email?{" "}
+          <Link
+            className="font-medium text-primary hover:underline"
+            href="/client/register"
+          >
+            Register again
+          </Link>
+          .
+        </p>
       </div>
     </AuthShell>
   );

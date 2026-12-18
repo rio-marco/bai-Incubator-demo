@@ -9,7 +9,11 @@ export function generateStaticParams() {
   return PANELS.map((panel) => ({ panel }));
 }
 
-export default function PanelRegisterPage({ params }: { params: { panel: string } }) {
+export default function PanelRegisterPage({
+  params,
+}: {
+  params: { panel: string };
+}) {
   if (!PANELS.includes(params.panel as Panel)) notFound();
   const panel = params.panel as Panel;
 

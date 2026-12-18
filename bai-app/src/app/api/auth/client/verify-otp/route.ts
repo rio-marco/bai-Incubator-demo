@@ -2,8 +2,14 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { sanitizeEmail } from "@/lib/auth";
 import { User } from "@/lib/models/User";
+import { Agent } from "@/lib/models/Agent";
 import { OtpVerification } from "@/lib/models/OtpVerification";
-import { USER_STATUS } from "@/constants/status";
+import {
+  USER_STATUS,
+  AGENT_STATUS,
+  OTP_TYPE,
+  USER_TYPE,
+} from "@/constants/status";
 
 export const runtime = "nodejs";
 
@@ -21,11 +27,13 @@ export async function POST(req: Request) {
 
     await connectDB();
     const record = await OtpVerification.findOne({ email });
-    if (!record)
+    if (!record) {
       return NextResponse.json(
         { error: "Verification code is invalid or expired. Register again." },
         { status: 400 },
       );
+    }
+
     if (record.expiresAt.getTime() <= Date.now()) {
       await OtpVerification.deleteOne({ _id: record._id });
       return NextResponse.json(
@@ -33,6 +41,7 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
+
     if (record.attempts >= 5) {
       await OtpVerification.deleteOne({ _id: record._id });
       return NextResponse.json(
@@ -40,6 +49,7 @@ export async function POST(req: Request) {
         { status: 429 },
       );
     }
+
     if (otp !== record.code) {
       record.attempts += 1;
 
@@ -51,19 +61,35 @@ export async function POST(req: Request) {
       );
     }
 
-    const user = await User.findOne({ email });
-    if (!user) {
-      await OtpVerification.deleteOne({ _id: record._id });
+    if (record.userType === USER_TYPE.USER) {
+      const user = await User.findOne({ email });
+      if (!user) {
+        await OtpVerification.deleteOne({ _id: record._id });
 
-      return NextResponse.json(
-        { error: "Account not found. Please register again." },
-        { status: 404 },
-      );
+        return NextResponse.json(
+          { error: "Account not found. Please register again." },
+          { status: 404 },
+        );
+      }
+
+      user.status = USER_STATUS.ACTIVE;
+      user.emailVerifiedAt = new Date();
+      await user.save();
+    } else if (record.userType === USER_TYPE.AGENT) {
+      const agent = await Agent.findOne({ email });
+      if (!agent) {
+        await OtpVerification.deleteOne({ _id: record._id });
+
+        return NextResponse.json(
+          { error: "Account not found. Please register again." },
+          { status: 404 },
+        );
+      }
+
+      agent.status = AGENT_STATUS.ACTIVE;
+      agent.emailVerifiedAt = new Date();
+      await agent.save();
     }
-
-    user.status = USER_STATUS.ACTIVE;
-    user.emailVerifiedAt = new Date();
-    await user.save();
 
     await OtpVerification.deleteOne({ _id: record._id });
 

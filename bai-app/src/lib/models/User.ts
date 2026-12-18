@@ -1,36 +1,21 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
-
-export const USER_STATUSES = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
+import { USER_STATUS } from "@/constants/status";
 
 const userSchema = new Schema(
   {
-    email: {
-      type: String,
-      required: true,
-      unique: true,
-      lowercase: true,
-      trim: true,
-    },
-    passwordHash: { type: String, required: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    passwordHash: { type: String, required: true, select: false },
     name: { type: String, required: true, trim: true },
     companyName: { type: String, default: "" },
     country: { type: String, default: "" },
     companySize: { type: String, default: "" },
-    status: {
-      type: String,
-      enum: USER_STATUSES,
-      default: "PENDING",
-      required: true,
-    },
+    status: { type: Number, enum: Object.values(USER_STATUS), default: USER_STATUS.PENDING, required: true },
+    emailVerifiedAt: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
 
-export type UserDocument = InferSchemaType<typeof userSchema> & {
-  _id: mongoose.Types.ObjectId;
-};
-
+export type UserDocument = InferSchemaType<typeof userSchema> & { _id: mongoose.Types.ObjectId };
 export const User: Model<UserDocument> =
-  (mongoose.models.User as Model<UserDocument>) ||
-  mongoose.model<UserDocument>("User", userSchema);
+  (mongoose.models.User as Model<UserDocument>) || mongoose.model<UserDocument>("User", userSchema);

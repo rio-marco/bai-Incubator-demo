@@ -1,43 +1,34 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 
-type Role = "client" | "agent" | "admin";
+type Role = "client" | "agent";
 
 const roleConfig: Record<
   Role,
-  { label: string; emailLabel: string; email: string; password: string; submit: string }
+  { label: string; emailLabel: string; submit: string }
 > = {
   client: {
     label: "Client",
     emailLabel: "Work email",
-    email: "alex@morgantech.io",
-    password: "demo1234",
     submit: "Continue",
   },
   agent: {
     label: "AI Agent",
     emailLabel: "Business email",
-    email: "dev@nova-ai.io",
-    password: "demo1234",
     submit: "Continue",
-  },
-  admin: {
-    label: "Admin",
-    emailLabel: "Administrator email",
-    email: "dana@bai.inc",
-    password: "demo1234",
-    submit: "Continue to 2FA",
   },
 };
 
 export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
+  const router = useRouter();
   const [role, setRole] = useState<Role>(defaultRole);
   const [show, setShow] = useState(false);
-  const [email, setEmail] = useState(roleConfig[defaultRole].email);
-  const [password, setPassword] = useState(roleConfig[defaultRole].password);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -45,8 +36,8 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
 
   function switchRole(next: Role) {
     setRole(next);
-    setEmail(roleConfig[next].email);
-    setPassword(roleConfig[next].password);
+    setEmail("");
+    setPassword("");
     setError(null);
     setSuccess(null);
   }
@@ -57,8 +48,7 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
     setError(null);
     setSuccess(null);
     try {
-      const endpoint =
-        role === "admin" ? "/api/auth/admin/login" : `/api/auth/${role}/login`;
+      const endpoint = `/api/auth/${role}/login`;
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -68,7 +58,8 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
       if (!res.ok) {
         setError(data.error || "Login failed");
       } else {
-        setSuccess(`Signed in as ${data.account?.email || email}`);
+        router.replace(data.redirectTo || `/${role}/dashboard`);
+        router.refresh();
       }
     } catch {
       setError("Network error. Please try again.");
@@ -83,8 +74,7 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
         Sign in to BAI Incubator
       </h1>
       <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
-        Choose a demo role to explore the platform. Each role sees a different portal
-        and permissions.
+        Sign in to your client or AI agent workspace.
       </p>
 
       <div className="mt-8">
@@ -163,15 +153,6 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
             {!loading && <ArrowRight className="h-4 w-4" />}
           </button>
 
-          <div className="rounded-lg border border-border bg-secondary/50 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
-            {role === "admin" ? (
-              <>Demo administrator · <span className="font-medium text-foreground">dana@bai.inc</span> · <span className="font-medium text-foreground">demo1234</span></>
-            ) : role === "agent" ? (
-              <>Demo account · <span className="font-medium text-foreground">dev@nova-ai.io</span> · password <span className="font-medium text-foreground">demo1234</span></>
-            ) : (
-              <>Demo account · <span className="font-medium text-foreground">alex@morgantech.io</span> · password <span className="font-medium text-foreground">demo1234</span></>
-            )}
-          </div>
         </form>
       </div>
 
@@ -186,12 +167,6 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
           AI provider?{" "}
           <Link className="font-medium text-primary hover:underline" href="/agent/register">
             Register your agent
-          </Link>
-        </div>
-        <div>
-          Administrator?{" "}
-          <Link className="font-medium text-primary hover:underline" href="/admin/login">
-            Admin login
           </Link>
         </div>
       </div>

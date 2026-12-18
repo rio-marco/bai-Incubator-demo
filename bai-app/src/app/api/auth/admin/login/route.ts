@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { verifyPassword, sanitizeEmail } from "@/lib/auth";
 import { Admin } from "@/lib/models/Admin";
+import { ADMIN_STATUS } from "@/constants/status";
+import { setSessionCookie } from "@/lib/session";
 
 export async function POST(req: Request) {
   try {
@@ -13,18 +15,18 @@ export async function POST(req: Request) {
     }
 
     await connectDB();
-    const admin = await Admin.findOne({ email });
+    const admin = await Admin.findOne({ email }).select("+passwordHash");
     if (!admin || !(await verifyPassword(password, admin.passwordHash))) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
-    if (admin.status !== "ACTIVE") {
+    if (admin.status !== ADMIN_STATUS.ACTIVE) {
       return NextResponse.json({ error: "Admin account is not active" }, { status: 403 });
     }
 
     admin.lastLoginAt = new Date();
     await admin.save();
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       ok: true,
       panel: "admin",
       account: {
@@ -36,6 +38,8 @@ export async function POST(req: Request) {
         status: admin.status,
       },
     });
+    setSessionCookie(response, String(admin._id), "admin");
+    return response;
   } catch (err) {
     const message = err instanceof Error ? err.message : "Login failed";
     return NextResponse.json({ error: message }, { status: 500 });

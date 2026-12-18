@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 
 export function ClientRegisterForm() {
+  const router = useRouter();
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +28,7 @@ export function ClientRegisterForm() {
       });
       const data = await res.json();
       if (!res.ok) setError(data.error || "Registration failed");
-      else setSuccess(`Account created for ${data.account?.email}. You can now sign in.`);
+      else router.push(`/verify-otp?email=${encodeURIComponent(data.account.email)}`);
     } catch {
       setError("Network error. Please try again.");
     } finally {

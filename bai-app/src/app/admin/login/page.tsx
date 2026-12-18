@@ -7,8 +7,8 @@ import { AuthShell } from "@/components/auth/auth-shell";
 
 export default function AdminLoginPage() {
   const [show, setShow] = useState(false);
-  const [email, setEmail] = useState("dana@bai.inc");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -111,10 +111,6 @@ export default function AdminLoginPage() {
             {!loading && <ArrowRight className="h-4 w-4" />}
           </button>
 
-          <div className="rounded-lg border border-border bg-secondary/50 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
-            Demo administrator · <span className="font-medium text-foreground">dana@bai.inc</span> ·{" "}
-            <span className="font-medium text-foreground">demo1234</span>
-          </div>
         </form>
 
         <div className="mt-7 text-[12.5px]">

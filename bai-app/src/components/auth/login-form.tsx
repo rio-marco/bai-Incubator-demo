@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useAuth } from "@/components/providers/auth-provider";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 
 type Role = "client" | "agent";
@@ -25,6 +26,7 @@ const roleConfig: Record<
 
 export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
   const router = useRouter();
+  const { refreshSession } = useAuth();
   const [role, setRole] = useState<Role>(defaultRole);
   const [show, setShow] = useState(false);
   const [email, setEmail] = useState("");
@@ -52,12 +54,22 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Login failed");
       } else {
+        const sessionUser = await refreshSession();
+
+        if (!sessionUser || sessionUser.role !== role) {
+          setError(
+            "Login succeeded, but your session could not be verified. Please try again.",
+          );
+          return;
+        }
+
         router.replace(data.redirectTo || `/${role}/dashboard`);
         router.refresh();
       }
@@ -97,7 +109,10 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="email" className="text-[12.5px] font-medium text-foreground">
+            <label
+              htmlFor="email"
+              className="text-[12.5px] font-medium text-foreground"
+            >
               {cfg.emailLabel}
             </label>
             <input
@@ -113,10 +128,16 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
 
           <div className="space-y-1.5">
             <div className="flex items-baseline justify-between">
-              <label htmlFor="password" className="text-[12.5px] font-medium text-foreground">
+              <label
+                htmlFor="password"
+                className="text-[12.5px] font-medium text-foreground"
+              >
                 Password
               </label>
-              <Link className="text-[11.5px] font-medium text-primary hover:underline" href="/forgot-password">
+              <Link
+                className="text-[11.5px] font-medium text-primary hover:underline"
+                href={`/${role}/forgot-password`}
+              >
                 Forgot password?
               </Link>
             </div>
@@ -136,13 +157,25 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 aria-label={show ? "Hide password" : "Show password"}
               >
-                {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {show ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
               </button>
             </div>
           </div>
 
-          {error && <p className="rounded-lg border border-destructive/20 bg-destructive/[0.06] px-3 py-2 text-[12px] text-destructive">{error}</p>}
-          {success && <p className="rounded-lg border border-success/20 bg-success/[0.07] px-3 py-2 text-[12px] text-success">{success}</p>}
+          {error && (
+            <p className="rounded-lg border border-destructive/20 bg-destructive/[0.06] px-3 py-2 text-[12px] text-destructive">
+              {error}
+            </p>
+          )}
+          {success && (
+            <p className="rounded-lg border border-success/20 bg-success/[0.07] px-3 py-2 text-[12px] text-success">
+              {success}
+            </p>
+          )}
 
           <button
             type="submit"
@@ -152,20 +185,25 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
             {loading ? "Signing in..." : cfg.submit}
             {!loading && <ArrowRight className="h-4 w-4" />}
           </button>
-
         </form>
       </div>
 
       <div className="mt-7 space-y-2 text-[12.5px] text-muted-foreground">
         <div>
           New client?{" "}
-          <Link className="font-medium text-primary hover:underline" href="/client/register">
+          <Link
+            className="font-medium text-primary hover:underline"
+            href="/client/register"
+          >
             Create an account
           </Link>
         </div>
         <div>
           AI provider?{" "}
-          <Link className="font-medium text-primary hover:underline" href="/agent/register">
+          <Link
+            className="font-medium text-primary hover:underline"
+            href="/agent/register"
+          >
             Register your agent
           </Link>
         </div>

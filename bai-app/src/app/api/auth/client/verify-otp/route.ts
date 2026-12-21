@@ -4,12 +4,7 @@ import { sanitizeEmail } from "@/lib/auth";
 import { User } from "@/lib/models/User";
 import { Agent } from "@/lib/models/Agent";
 import { OtpVerification } from "@/lib/models/OtpVerification";
-import {
-  USER_STATUS,
-  AGENT_STATUS,
-  OTP_TYPE,
-  USER_TYPE,
-} from "@/constants/status";
+import { USER_STATUS, AGENT_STATUS, USER_TYPE } from "@/constants/status";
 
 export const runtime = "nodejs";
 
@@ -18,6 +13,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const email = sanitizeEmail(String(body.email || ""));
     const otp = String(body.otp || "").trim();
+
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(otp)) {
       return NextResponse.json(
         { error: "Enter a valid email and 6-digit verification code." },

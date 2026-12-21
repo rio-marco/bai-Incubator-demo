@@ -15,28 +15,33 @@ export async function POST(
 ) {
   try {
     const { panel } = params;
+
     if (panel !== "client" && panel !== "agent") {
       return NextResponse.json({ error: "Invalid panel" }, { status: 400 });
     }
+
     const body = await req.json();
     const email = sanitizeEmail(String(body.email || ""));
     const password = String(body.password || "");
+
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
       return NextResponse.json(
         { error: "A valid email and password are required." },
         { status: 400 },
       );
     }
-    if (password.length < 8 || password.length > 128) {
+
+    if (password.length < 6 || password.length > 12) {
       return NextResponse.json(
-        { error: "Password must be between 8 and 128 characters." },
+        { error: "Password must be between 6 and 12 characters." },
         { status: 400 },
       );
     }
 
     await connectDB();
 
-    let registeredUser: any = null;
+    let registeredUserId = "";
+    let registeredEmail = "";
 
     if (panel === "agent") {
       const organizationName = String(body.organizationName || "").trim();
@@ -66,14 +71,17 @@ export async function POST(
         website: String(body.website || "").trim(),
       });
 
-      registeredUser = agent;
+      registeredUserId = String(agent._id);
+      registeredEmail = agent.email;
     } else if (panel === "client") {
       const name = String(body.name || "").trim();
-      if (!name)
+
+      if (!name) {
         return NextResponse.json(
           { error: "Primary contact name is required." },
           { status: 400 },
         );
+      }
 
       if (await User.exists({ email })) {
         return NextResponse.json(
@@ -91,7 +99,8 @@ export async function POST(
         companySize: String(body.companySize || "").trim(),
       });
 
-      registeredUser = user;
+      registeredUserId = String(user._id);
+      registeredEmail = user.email;
     }
 
     const otp = generateOtp();
@@ -113,7 +122,9 @@ export async function POST(
       await sendOtpEmail(email, otp);
     } catch (mailError) {
       await Promise.all([
-        User.deleteOne({ _id: registeredUser._id }),
+        panel === "agent"
+          ? Agent.deleteOne({ _id: registeredUserId })
+          : User.deleteOne({ _id: registeredUserId }),
         OtpVerification.deleteOne({ email }),
       ]);
       throw mailError;
@@ -125,8 +136,8 @@ export async function POST(
         panel,
         message: "Verification code sent to your email address.",
         account: {
-          id: String(registeredUser._id),
-          email: registeredUser.email,
+          id: registeredUserId,
+          email: registeredEmail,
         },
       },
       { status: 201 },

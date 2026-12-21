@@ -1,4 +1,4 @@
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { sendEmail } from "@/lib/email/mailer";
 
 const OTP_TTL_MS = 5 * 60 * 1000;

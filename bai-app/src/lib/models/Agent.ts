@@ -12,6 +12,7 @@ const agentSchema = new Schema(
       index: true,
     },
     passwordHash: { type: String, required: true, select: false },
+    sessionVersion: { type: Number, default: 0, required: true },
     organizationName: { type: String, required: true, trim: true },
     contactPerson: { type: String, required: true, trim: true },
     country: { type: String, default: "" },

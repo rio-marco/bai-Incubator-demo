@@ -11,16 +11,25 @@ export async function POST(req: Request) {
     const email = sanitizeEmail(body.email || "");
     const password = String(body.password || "");
     if (!email || !password) {
-      return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Email and password are required" },
+        { status: 400 },
+      );
     }
 
     await connectDB();
     const admin = await Admin.findOne({ email }).select("+passwordHash");
     if (!admin || !(await verifyPassword(password, admin.passwordHash))) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Invalid email or password" },
+        { status: 401 },
+      );
     }
     if (admin.status !== ADMIN_STATUS.ACTIVE) {
-      return NextResponse.json({ error: "Admin account is not active" }, { status: 403 });
+      return NextResponse.json(
+        { error: "Admin account is not active" },
+        { status: 403 },
+      );
     }
 
     admin.lastLoginAt = new Date();
@@ -38,7 +47,7 @@ export async function POST(req: Request) {
         status: admin.status,
       },
     });
-    setSessionCookie(response, String(admin._id), "admin");
+    await setSessionCookie(response, String(admin._id), "admin");
     return response;
   } catch (err) {
     const message = err instanceof Error ? err.message : "Login failed";

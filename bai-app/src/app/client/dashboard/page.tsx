@@ -281,7 +281,7 @@ export default async function ClientDashboardPage() {
                       <Server size={18} />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-[#161821]">Private Server — Professional</p>
+                      <p className="text-[13px] font-semibold text-[#161821]">Professional</p>
                       <p className="mt-1 text-[11px] text-[#707a8c]">us-east-1 · SRV-1042-P1</p>
                     </div>
                   </div>

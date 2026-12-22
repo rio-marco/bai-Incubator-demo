@@ -16,10 +16,10 @@ type Invoice = {
 };
 
 const initialInvoices: Invoice[] = [
-  { id: "INV-2026-12", date: "Dec 1, 2026", description: "Private Server — Professional (Dec)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
+  { id: "INV-2026-12", date: "Dec 1, 2026", description: "Professional (Dec)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
   { id: "INV-2026-11C", date: "Nov 18, 2026", description: "BAI Credit Pack — 250,000 credits", amount: 215, status: "Paid", method: "Visa •••• 4242" },
-  { id: "INV-2026-11", date: "Nov 1, 2026", description: "Private Server — Professional (Nov)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
-  { id: "INV-2026-10", date: "Oct 1, 2026", description: "Private Server — Professional (Oct)", amount: 249, status: "Paid", method: "Mastercard •••• 8819" },
+  { id: "INV-2026-11", date: "Nov 1, 2026", description: "Professional (Nov)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
+  { id: "INV-2026-10", date: "Oct 1, 2026", description: "Professional (Oct)", amount: 249, status: "Paid", method: "Mastercard •••• 8819" },
 ];
 
 const money = (amount: number) =>

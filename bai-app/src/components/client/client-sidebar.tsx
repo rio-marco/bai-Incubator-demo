@@ -94,7 +94,7 @@ export default function ClientSidebar() {
       <div className="flex-1 overflow-y-auto pb-4">
         <div className="mx-4 mt-3 rounded-xl border border-[#e9ebf1] bg-[#f7f8fb] px-3.5 py-[10px]">
           <p className="text-[13px] font-semibold leading-[18px] text-[#161821]">{user?.organizationName || "Morgan Technologies"}</p>
-          <p className="mt-1 text-[11px] leading-[15px] text-[#707a8c]">Private Server — Professional</p>
+          <p className="mt-1 text-[11px] leading-[15px] text-[#707a8c]">Professional</p>
         </div>
 
         <nav className="mt-7 space-y-5 px-[18px]">

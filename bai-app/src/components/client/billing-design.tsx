@@ -10,10 +10,10 @@ import {
 } from "lucide-react";
 
 const invoices = [
-  { id: "INV-2026-12", date: "Dec 1, 2026", description: "Private Server — Professional (Dec)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
+  { id: "INV-2026-12", date: "Dec 1, 2026", description: "Professional (Dec)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
   { id: "INV-2026-11C", date: "Nov 18, 2026", description: "BAI Credit Pack — 250,000 credits", amount: 215, status: "Paid", method: "Visa •••• 4242" },
-  { id: "INV-2026-11", date: "Nov 1, 2026", description: "Private Server — Professional (Nov)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
-  { id: "INV-2026-10", date: "Oct 1, 2026", description: "Private Server — Professional (Oct)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
+  { id: "INV-2026-11", date: "Nov 1, 2026", description: "Professional (Nov)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
+  { id: "INV-2026-10", date: "Oct 1, 2026", description: "Professional (Oct)", amount: 249, status: "Paid", method: "Visa •••• 4242" },
 ];
 
 const initialMethods = [
@@ -98,7 +98,7 @@ export default function BillingDesign() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-medium text-[#777f91]">CURRENT PLAN</p>
-                <h3 className="mt-1 text-[21px] font-bold text-[#27263d]">Private Server — Professional</h3>
+                <h3 className="mt-1 text-[21px] font-bold text-[#27263d]">Professional</h3>
                 <p className="mt-1 text-[11px] text-[#858da0]">Dedicated infrastructure · United States</p>
               </div>
               <div className="text-right">

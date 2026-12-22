@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { notifySuccess, notifyError, notifyLoading, dismissToast } from "@/lib/toast";
 
 type Role = "client" | "agent";
 
@@ -49,6 +50,7 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
     setLoading(true);
     setError(null);
     setSuccess(null);
+    const toastId = notifyLoading("Signing in...");
     try {
       const endpoint = `/api/auth/${role}/login`;
       const res = await fetch(endpoint, {
@@ -59,23 +61,29 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Login failed");
+        const message = data.error || "Login failed";
+        setError(message);
+        notifyError(message);
       } else {
         const sessionUser = await refreshSession();
 
         if (!sessionUser || sessionUser.role !== role) {
-          setError(
-            "Login succeeded, but your session could not be verified. Please try again.",
-          );
+          const message = "Login succeeded, but your session could not be verified. Please try again.";
+          setError(message);
+          notifyError(message);
           return;
         }
 
+        notifySuccess("Login successful.");
         router.replace(data.redirectTo || `/${role}/dashboard`);
         router.refresh();
       }
     } catch {
-      setError("Network error. Please try again.");
+      const message = "Network error. Please try again.";
+      setError(message);
+      notifyError(message);
     } finally {
+      dismissToast(toastId);
       setLoading(false);
     }
   }
@@ -182,8 +190,17 @@ export function LoginForm({ defaultRole = "client" }: { defaultRole?: Role }) {
             disabled={loading}
             className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2 text-[13.5px] font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
           >
-            {loading ? "Signing in..." : cfg.submit}
-            {!loading && <ArrowRight className="h-4 w-4" />}
+            {loading ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                Signing in...
+              </span>
+            ) : (
+              <>
+                {cfg.submit}
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
           </button>
         </form>
       </div>

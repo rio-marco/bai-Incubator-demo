@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { notifySuccess, notifyError, notifyLoading, dismissToast } from "@/lib/toast";
 
 export function AgentRegisterForm() {
   const router = useRouter();
@@ -18,6 +19,7 @@ export function AgentRegisterForm() {
     setLoading(true);
     setError(null);
     setSuccess(null);
+    const toastId = notifyLoading("Creating your provider account...");
     const form = new FormData(e.currentTarget);
     const payload = Object.fromEntries(form.entries());
     try {
@@ -27,14 +29,23 @@ export function AgentRegisterForm() {
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (!res.ok) setError(data.error || "Registration failed");
-      else
+      if (!res.ok) {
+        const message = data.error || "Registration failed";
+        setError(message);
+        notifyError(message);
+      } else {
+        dismissToast(toastId);
+        notifySuccess("Provider account created. Please verify your email.");
         router.push(
           `/verify-otp?email=${encodeURIComponent(data.account.email)}`,
         );
+      }
     } catch {
-      setError("Network error. Please try again.");
+      const message = "Network error. Please try again.";
+      setError(message);
+      notifyError(message);
     } finally {
+      dismissToast(toastId);
       setLoading(false);
     }
   }
@@ -179,8 +190,17 @@ export function AgentRegisterForm() {
             disabled={loading}
             className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2 text-[13.5px] font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
           >
-            {loading ? "Creating account..." : "Create provider account"}
-            {!loading && <ArrowRight className="h-4 w-4" />}
+            {loading ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                Creating account...
+              </span>
+            ) : (
+              <>
+                Create provider account
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
           </button>
 
           <p className="text-[11.5px] leading-relaxed text-muted-foreground">

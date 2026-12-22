@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { notifySuccess, notifyError, notifyLoading, dismissToast } from "@/lib/toast";
 
 export function VerifyOtpForm() {
   const router = useRouter();
@@ -17,6 +18,7 @@ export function VerifyOtpForm() {
     event.preventDefault();
     setLoading(true);
     setError(null);
+    const toastId = notifyLoading("Verifying your email...");
     try {
       const response = await fetch("/api/auth/client/verify-otp", {
         method: "POST",
@@ -25,13 +27,20 @@ export function VerifyOtpForm() {
       });
       const data = await response.json();
       if (!response.ok) {
-        setError(data.error || "Unable to verify the code.");
+        const message = data.error || "Unable to verify the code.";
+        setError(message);
+        notifyError(message);
         return;
       }
+      dismissToast(toastId);
+      notifySuccess(data.message || "Email verified successfully.");
       router.replace("/login?verified=1");
     } catch {
-      setError("Network error. Please try again.");
+      const message = "Network error. Please try again.";
+      setError(message);
+      notifyError(message);
     } finally {
+      dismissToast(toastId);
       setLoading(false);
     }
   }
@@ -83,7 +92,12 @@ export function VerifyOtpForm() {
             disabled={loading || !email || otp.length !== 6}
             className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-[13.5px] font-medium text-primary-foreground disabled:opacity-60"
           >
-            {loading ? "Verifying..." : "Verify email"}
+            {loading ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                Verifying...
+              </span>
+            ) : "Verify email"}
           </button>
         </form>
         <p className="mt-7 text-[12.5px] text-muted-foreground">

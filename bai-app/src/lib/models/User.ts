@@ -15,7 +15,11 @@ const userSchema = new Schema(
     sessionVersion: { type: Number, default: 0, required: true },
     name: { type: String, required: true, trim: true },
     companyName: { type: String, default: "" },
+    phone: { type: String, default: "" },
+    phoneDialCode: { type: String, default: "" },
+    website: { type: String, default: "" },
     country: { type: String, default: "" },
+    countryCode: { type: String, default: "" },
     companySize: { type: String, default: "" },
     status: {
       type: Number,

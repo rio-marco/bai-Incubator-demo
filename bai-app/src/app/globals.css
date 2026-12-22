@@ -49,3 +49,19 @@ body {
     text-wrap: balance;
   }
 }
+
+/* Agent workspace (designer parity) */
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: hsl(225 21% 86%);
+  border-radius: 9999px;
+}
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(225 18% 76%);
+}

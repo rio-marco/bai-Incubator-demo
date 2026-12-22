@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { notifySuccess, notifyError, notifyLoading, dismissToast } from "@/lib/toast";
 
 export default function AdminLoginPage() {
   const [show, setShow] = useState(false);
@@ -18,6 +19,7 @@ export default function AdminLoginPage() {
     setLoading(true);
     setError(null);
     setSuccess(null);
+    const toastId = notifyLoading("Signing in to admin portal...");
     try {
       const res = await fetch("/api/auth/admin/login", {
         method: "POST",
@@ -25,11 +27,22 @@ export default function AdminLoginPage() {
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
-      if (!res.ok) setError(data.error || "Login failed");
-      else setSuccess(`Signed in as ${data.account?.email} (${data.account?.role})`);
+      if (!res.ok) {
+        const message = data.error || "Login failed";
+        setError(message);
+        notifyError(message);
+      } else {
+        const message = `Signed in as ${data.account?.email} (${data.account?.role})`;
+        setSuccess(message);
+        dismissToast(toastId);
+        notifySuccess(message);
+      }
     } catch {
-      setError("Network error. Please try again.");
+      const message = "Network error. Please try again.";
+      setError(message);
+      notifyError(message);
     } finally {
+      dismissToast(toastId);
       setLoading(false);
     }
   }
@@ -107,8 +120,17 @@ export default function AdminLoginPage() {
             disabled={loading}
             className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2 text-[13.5px] font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
           >
-            {loading ? "Signing in..." : "Continue to 2FA"}
-            {!loading && <ArrowRight className="h-4 w-4" />}
+            {loading ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                Signing in...
+              </span>
+            ) : (
+              <>
+                Continue to 2FA
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
           </button>
 
         </form>

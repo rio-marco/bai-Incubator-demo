@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { notifySuccess, notifyError, notifyLoading, dismissToast } from "@/lib/toast";
 
 type Panel = "client" | "agent";
 
@@ -23,6 +24,7 @@ export function ForgotPasswordForm({ panel }: { panel: Panel }) {
     setLoading(true);
     setError("");
     setMessage("");
+    const toastId = notifyLoading("Sending password reset code...");
 
     try {
       const response = await fetch(`/api/auth/${panel}/forgot-password`, {
@@ -33,15 +35,22 @@ export function ForgotPasswordForm({ panel }: { panel: Panel }) {
       const data = await response.json();
 
       if (!response.ok) {
-        setError(data.error || "Unable to send reset code.");
+        const errorMessage = data.error || "Unable to send reset code.";
+        setError(errorMessage);
+        notifyError(errorMessage);
         return;
       }
 
       setMessage(data.message);
       setStep("reset");
+      dismissToast(toastId);
+      notifySuccess(data.message || "Password reset code sent.");
     } catch {
-      setError("Network error. Please try again.");
+      const errorMessage = "Network error. Please try again.";
+      setError(errorMessage);
+      notifyError(errorMessage);
     } finally {
+      dismissToast(toastId);
       setLoading(false);
     }
   }
@@ -51,6 +60,7 @@ export function ForgotPasswordForm({ panel }: { panel: Panel }) {
     setLoading(true);
     setError("");
     setMessage("");
+    const toastId = notifyLoading("Resetting your password...");
 
     try {
       const response = await fetch(`/api/auth/${panel}/reset-password`, {
@@ -61,15 +71,22 @@ export function ForgotPasswordForm({ panel }: { panel: Panel }) {
       const data = await response.json();
 
       if (!response.ok) {
-        setError(data.error || "Unable to reset password.");
+        const errorMessage = data.error || "Unable to reset password.";
+        setError(errorMessage);
+        notifyError(errorMessage);
         return;
       }
 
       setMessage(data.message);
+      dismissToast(toastId);
+      notifySuccess(data.message || "Password reset successfully.");
       router.replace(data.redirectTo || `/${panel}/login?passwordReset=1`);
     } catch {
-      setError("Network error. Please try again.");
+      const errorMessage = "Network error. Please try again.";
+      setError(errorMessage);
+      notifyError(errorMessage);
     } finally {
+      dismissToast(toastId);
       setLoading(false);
     }
   }
@@ -109,7 +126,12 @@ export function ForgotPasswordForm({ panel }: { panel: Panel }) {
               disabled={loading}
               className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 text-[13.5px] font-medium text-primary-foreground disabled:opacity-60"
             >
-              {loading ? "Sending..." : "Send reset code"}
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  Sending...
+                </span>
+              ) : "Send reset code"}
             </button>
           </form>
         ) : (
@@ -182,7 +204,12 @@ export function ForgotPasswordForm({ panel }: { panel: Panel }) {
               disabled={loading || otp.length !== 6}
               className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 text-[13.5px] font-medium text-primary-foreground disabled:opacity-60"
             >
-              {loading ? "Resetting..." : "Reset password"}
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  Resetting...
+                </span>
+              ) : "Reset password"}
             </button>
             <button
               type="button"

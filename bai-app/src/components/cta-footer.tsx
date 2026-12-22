@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 const footerCols = [
   {
@@ -66,14 +67,8 @@ export function CtaFooter() {
         <div className="mx-auto max-w-6xl px-5 py-14">
           <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
             <div>
-              <Link href="/" className="group flex items-center gap-2.5">
-                <span className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-[10px] bg-primary text-[13px] font-extrabold tracking-tight text-primary-foreground shadow-sm">
-                  BAI
-                  <span className="absolute -right-3 -top-3 h-6 w-6 rounded-full bg-white/25" />
-                </span>
-                <span className="text-[15px] font-semibold tracking-tight text-foreground">
-                  BAI Incubator
-                </span>
+              <Link href="/" aria-label="BAI Incubator" className="inline-flex items-center">
+                <BrandLogo className="h-[64px] w-auto" />
               </Link>
               <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
                 The centralized marketplace and orchestration layer for enterprise AI

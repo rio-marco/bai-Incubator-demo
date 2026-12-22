@@ -1,7 +1,5 @@
-'use client';
-import { useRouter } from 'next/navigation';
-import { AgentOnboardingPage } from '@/components/agent/pages/AgentOnboardingPage';
-export default function Page(){
-  const router = useRouter();
-  return <AgentOnboardingPage onNavigate={(to: string) => router.push(to)} variant="register" />;
+import { redirect } from "next/navigation";
+
+export default function Page() {
+  redirect("/agent/register-agent");
 }

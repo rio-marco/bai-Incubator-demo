@@ -52,7 +52,7 @@ function Header({
   const quickMatches = q ? [
     ...state.agents.filter(
       (a) => a.name.toLowerCase().includes(q) || a.model.toLowerCase().includes(q) || a.category.toLowerCase().includes(q)
-    ).slice(0, 3).map((a) => ({ label: a.name, meta: `Agent \xB7 ${a.status}`, href: "/agent/agents" })),
+    ).slice(0, 3).map((a) => ({ label: a.name, meta: `Agent \xB7 ${a.status}`, href: "/agent/my-agents" })),
     ...state.tasks.filter(
       (t) => t.id.toLowerCase().includes(q) || t.client.toLowerCase().includes(q) || t.agentName.toLowerCase().includes(q)
     ).slice(0, 3).map((t) => ({ label: `${t.id} \u2014 ${t.client}`, meta: `Task \xB7 ${t.status}`, href: "/agent/tasks" })),

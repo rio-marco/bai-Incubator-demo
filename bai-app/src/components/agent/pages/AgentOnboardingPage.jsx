@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, FileUp, Send, Sparkles, Upload } from "lucide-react";
-import { useWorkspace } from "../context/WorkspaceContext";
-import { validateAgentSubmission } from "../lib/workspaceRules";
 import { Button, Card, Field, Input, PageHeader, Select, Textarea } from "../ui/Primitives";
+import { notifyError, notifySuccess } from "@/lib/toast";
+
 const CATEGORIES = [
   "Business Analysis",
   "Financial Reporting",
@@ -25,516 +25,663 @@ const CAPABILITY_TAGS = [
   "Workflow automation",
   "Custom tasks"
 ];
-function AgentOnboardingPage({
-  variant,
-  onNavigate
-}) {
-  const { addAgent, pushToast, state } = useWorkspace();
+const AUTH_METHODS = ["Bearer token", "API key", "OAuth 2.0", "mTLS + Bearer"];
+const REQUEST_FORMATS = ["JSON", "Multipart", "GraphQL"];
+
+function isHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+function isMcpEndpoint(value) {
+  if (isHttpUrl(value)) return true;
+  try {
+    const url = new URL(value);
+    return ["mcp:", "ws:", "wss:"].includes(url.protocol) && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+function initialMcpState(isSubmit) {
+  return {
+    authMethod: isSubmit ? "OAuth 2.0" : "Bearer token",
+    protocolVersion: "MCP 2025-06",
+    toolsText: ""
+  };
+}
+function initialCustomApiState() {
+  return {
+    requestFormat: "JSON",
+    responseFormat: "JSON",
+    apiKey: "",
+    showApiKey: false,
+    healthCheckEndpoint: "",
+    webhookEndpoint: ""
+  };
+}
+function initialFormState(isSubmit) {
+  return {
+    name: "",
+    category: CATEGORIES[0],
+    description: "",
+    provider: PROVIDERS[0],
+    model: "",
+    language: "English",
+    pricePerTask: "1.25",
+    estimatedTokens: "11500",
+    avgRuntimeMin: "45",
+    contextWindow: "256000",
+    maxInputTokens: "128000",
+    maxOutputTokens: "16000",
+    rateLimit: "900",
+    protocol: "MCP connector",
+    endpoint: "",
+    mcp: initialMcpState(isSubmit),
+    customApi: initialCustomApiState(),
+    capabilities: [],
+    dataHandling: "No retention beyond execution",
+    dataRetention: "0 days",
+    credMgmt: "mTLS + rotating bearer token",
+    accessPerms: "read-only, write requires approval",
+    networkReq: "Restricted egress",
+    generalEnv: true,
+    privateEnv: !isSubmit,
+    attachedFile: null,
+    errors: {}
+  };
+}
+
+function AgentOnboardingPage({ variant, onNavigate }) {
   const isSubmit = variant === "submit";
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState(CATEGORIES[0]);
-  const [description, setDescription] = useState("");
-  const [provider, setProvider] = useState(PROVIDERS[0]);
-  const [model, setModel] = useState("");
-  const [language, setLanguage] = useState("English");
-  const [pricePerTask, setPricePerTask] = useState("1.25");
-  const [estimatedTokens, setEstimatedTokens] = useState("11500");
-  const [avgRuntimeMin, setAvgRuntimeMin] = useState("45");
-  const [contextWindow, setContextWindow] = useState("256000");
-  const [maxInputTokens, setMaxInputTokens] = useState("128000");
-  const [maxOutputTokens, setMaxOutputTokens] = useState("16000");
-  const [rateLimit, setRateLimit] = useState("900");
-  const [protocol, setProtocol] = useState("MCP connector");
-  const [restProtocol, setRestProtocol] = useState("REST");
-  const [endpoint, setEndpoint] = useState("");
-  const [authMethod, setAuthMethod] = useState(
-    isSubmit ? "OAuth 2.0" : "Bearer token"
-  );
-  const [protocolVersion, setProtocolVersion] = useState("MCP 2025-06");
-  const [integrations, setIntegrations] = useState("");
-  const [toolsText, setToolsText] = useState("");
-  const [capabilities, setCapabilities] = useState(["Financial reporting", "Data processing"]);
-  const [dataHandling, setDataHandling] = useState("No retention beyond execution");
-  const [dataRetention, setDataRetention] = useState("0 days");
-  const [credMgmt, setCredMgmt] = useState("mTLS + rotating bearer token");
-  const [accessPerms, setAccessPerms] = useState("read-only, write requires approval");
-  const [networkReq, setNetworkReq] = useState("Restricted egress");
-  const [generalEnv, setGeneralEnv] = useState(true);
-  const [privateEnv, setPrivateEnv] = useState(!isSubmit);
-  const [attachedFile, setAttachedFile] = useState(null);
-  const [errors, setErrors] = useState({});
+  const [form, setForm] = useState(() => initialFormState(isSubmit));
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+
+  const setField = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+  const setMcpField = (key, value) => {
+    setForm((prev) => ({ ...prev, mcp: { ...prev.mcp, [key]: value } }));
+  };
+  const setCustomApiField = (key, value) => {
+    setForm((prev) => ({ ...prev, customApi: { ...prev.customApi, [key]: value } }));
+  };
+
+  const switchProtocol = (nextProtocol) => {
+    if (nextProtocol === form.protocol) return;
+    setForm((prev) => ({
+      ...prev,
+      protocol: nextProtocol,
+      endpoint: "",
+      errors: {},
+      mcp: initialMcpState(isSubmit),
+      customApi: initialCustomApiState()
+    }));
+  };
+
   const toggleCapability = (cap) => {
-    setCapabilities(
-      (prev) => prev.includes(cap) ? prev.filter((c) => c !== cap) : [...prev, cap]
-    );
+    setForm((prev) => ({
+      ...prev,
+      capabilities: prev.capabilities.includes(cap)
+        ? prev.capabilities.filter((c) => c !== cap)
+        : [...prev.capabilities, cap],
+      errors: { ...prev.errors, capabilities: undefined }
+    }));
   };
-  const handleSubmit = (e) => {
+
+  const validate = () => {
+    const fieldErrors = {};
+    const missing = [];
+    const invalid = [];
+    const isMcp = form.protocol === "MCP connector";
+
+    const requireText = (key, label, value, { min = 1, max, allowed } = {}) => {
+      const text = String(value ?? "").trim();
+      if (!text) {
+        missing.push(label);
+        fieldErrors[key] = `${label} is required.`;
+        return;
+      }
+      if (allowed && !allowed.includes(text)) {
+        invalid.push(`${label}: select a valid option.`);
+        fieldErrors[key] = `${label}: select a valid option.`;
+        return;
+      }
+      if (text.length < min || (max && text.length > max)) {
+        const message = max
+          ? `Must be between ${min} and ${max} characters.`
+          : `Must be at least ${min} characters.`;
+        invalid.push(`${label}: ${message}`);
+        fieldErrors[key] = message;
+      }
+    };
+
+    const requireNumber = (key, label, value, { min, max }) => {
+      const text = String(value ?? "").trim();
+      if (!text) {
+        missing.push(label);
+        fieldErrors[key] = `${label} is required.`;
+        return;
+      }
+      const n = Number(text);
+      if (!Number.isFinite(n) || n < min || n > max) {
+        const message = `Must be a number between ${min} and ${max}.`;
+        invalid.push(`${label}: ${message}`);
+        fieldErrors[key] = message;
+      }
+    };
+
+    const optionalNumber = (key, label, value, max) => {
+      const text = String(value ?? "").trim();
+      if (!text) return;
+      const n = Number(text);
+      if (!Number.isFinite(n) || n < 0 || n > max) {
+        const message = `Must be a number between 0 and ${max}.`;
+        invalid.push(`${label}: ${message}`);
+        fieldErrors[key] = message;
+      }
+    };
+
+    requireText("name", "Agent Name", form.name, { min: 2, max: 120 });
+    requireText("description", "Description", form.description, { min: 10, max: 5000 });
+    requireText("category", "Category", form.category, { allowed: CATEGORIES });
+    requireText("provider", "AI Provider", form.provider, { allowed: PROVIDERS });
+    requireText("model", "Model Identifier", form.model, { min: 1, max: 200 });
+    if (!isSubmit) {
+      requireText("language", "Primary Language", form.language, { min: 1, max: 80 });
+    }
+
+    const endpointLabel = isMcp ? "MCP endpoint" : "API base URL";
+    const endpoint = String(form.endpoint ?? "").trim();
+    if (!endpoint) {
+      missing.push(endpointLabel);
+      fieldErrors.endpoint = `${endpointLabel} is required.`;
+    } else if (endpoint.length > 2048 || (isMcp ? !isMcpEndpoint(endpoint) : !isHttpUrl(endpoint))) {
+      const message = isMcp
+        ? "Enter a valid MCP, WS/WSS, or HTTP(S) endpoint (max 2048 characters)."
+        : "Enter a valid HTTP(S) API endpoint (max 2048 characters).";
+      invalid.push(`${endpointLabel}: ${message}`);
+      fieldErrors.endpoint = message;
+    }
+
+    if (isMcp) {
+      requireText("mcp.authMethod", "Authentication", form.mcp.authMethod, { allowed: AUTH_METHODS });
+      requireText("mcp.protocolVersion", "Protocol Version", form.mcp.protocolVersion, { min: 1, max: 120 });
+      const tools = form.mcp.toolsText
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      if (tools.some((t) => t.length > 120)) {
+        invalid.push("Available tools: each tool name must be 120 characters or fewer.");
+        fieldErrors["mcp.toolsText"] = "Each tool name must be 120 characters or fewer.";
+      }
+    } else {
+      requireText("customApi.requestFormat", "Request Format", form.customApi.requestFormat, { allowed: REQUEST_FORMATS });
+      requireText("customApi.responseFormat", "Response Format", form.customApi.responseFormat, { min: 1, max: 120 });
+      const apiKey = String(form.customApi.apiKey ?? "");
+      if (!apiKey.trim()) {
+        missing.push("API Key");
+        fieldErrors["customApi.apiKey"] = "API key is required.";
+      } else if (apiKey.length > 4096) {
+        invalid.push("API Key: must be 4096 characters or fewer.");
+        fieldErrors["customApi.apiKey"] = "Must be 4096 characters or fewer.";
+      }
+
+      const checkEndpoint = (key, label, value) => {
+        const text = String(value ?? "").trim();
+        if (!text) {
+          missing.push(label);
+          fieldErrors[key] = `${label} is required.`;
+        } else if (text.length > 2048 || !isHttpUrl(text)) {
+          const message = "Enter a valid HTTP(S) URL (max 2048 characters).";
+          invalid.push(`${label}: ${message}`);
+          fieldErrors[key] = message;
+        }
+      };
+      checkEndpoint("customApi.healthCheckEndpoint", "Health-check Endpoint", form.customApi.healthCheckEndpoint);
+      checkEndpoint("customApi.webhookEndpoint", "Webhook Endpoint", form.customApi.webhookEndpoint);
+    }
+
+    if (form.capabilities.length === 0) {
+      missing.push("Capabilities");
+      fieldErrors.capabilities = "Select at least one capability.";
+    }
+
+    requireNumber("pricePerTask", "Price per Task", form.pricePerTask, { min: 0.01, max: 1000000 });
+    optionalNumber("contextWindow", "Context window", form.contextWindow, 10000000);
+    optionalNumber("maxInputTokens", "Max input tokens", form.maxInputTokens, 10000000);
+    optionalNumber("maxOutputTokens", "Max output tokens", form.maxOutputTokens, 10000000);
+    optionalNumber("rateLimit", "Rate limit", form.rateLimit, 1000000);
+    optionalNumber("estimatedTokens", "Estimated tokens", form.estimatedTokens, 100000000);
+    optionalNumber("avgRuntimeMin", "Average runtime", form.avgRuntimeMin, 100000);
+
+    return { fieldErrors, missing, invalid };
+  };
+
+  const buildValidationToast = (missing, invalid) => {
+    if (missing.length > 0) {
+      const shown = missing.slice(0, 4);
+      const extra = missing.length - shown.length;
+      return `Please complete all required fields: ${shown.join(", ")}${extra > 0 ? ` and ${extra} more` : ""}.`;
+    }
+    const shown = invalid.slice(0, 3);
+    const extra = invalid.length - shown.length;
+    return `Please correct invalid fields: ${shown.join("; ")}${extra > 0 ? ` and ${extra} more` : ""}.`;
+  };
+
+  const buildPayload = () => {
+    const isMcp = form.protocol === "MCP connector";
+    const base = {
+      name: form.name.trim(),
+      description: form.description.trim(),
+      category: form.category,
+      provider: form.provider,
+      model: form.model.trim(),
+      language: form.language.trim() || "English",
+      integrationType: form.protocol,
+      endpoint: form.endpoint.trim(),
+      capabilities: form.capabilities,
+      modelConfig: {
+        contextWindow: form.contextWindow === "" ? null : Number(form.contextWindow),
+        maxInputTokens: form.maxInputTokens === "" ? null : Number(form.maxInputTokens),
+        maxOutputTokens: form.maxOutputTokens === "" ? null : Number(form.maxOutputTokens),
+        rateLimitPerMinute: form.rateLimit === "" ? null : Number(form.rateLimit)
+      },
+      pricing: {
+        pricePerTask: Number(form.pricePerTask),
+        estimatedTokens: form.estimatedTokens === "" ? null : Number(form.estimatedTokens),
+        avgRuntimeMin: form.avgRuntimeMin === "" ? null : Number(form.avgRuntimeMin)
+      },
+      security: {
+        dataHandling: form.dataHandling.trim(),
+        dataRetention: form.dataRetention.trim(),
+        credentialManagement: form.credMgmt.trim(),
+        accessPermissions: form.accessPerms.trim(),
+        networkRequirements: form.networkReq.trim(),
+        supportedEnvironments: { general: form.generalEnv, private: form.privateEnv }
+      }
+    };
+
+    if (isMcp) {
+      base.mcp = {
+        authentication: form.mcp.authMethod,
+        protocolVersion: form.mcp.protocolVersion.trim() || "MCP 2025-06",
+        tools: form.mcp.toolsText.split(",").map((t) => t.trim()).filter(Boolean)
+      };
+    } else {
+      base.customApi = {
+        requestFormat: form.customApi.requestFormat,
+        responseFormat: form.customApi.responseFormat.trim(),
+        apiKey: form.customApi.apiKey,
+        healthCheckEndpoint: form.customApi.healthCheckEndpoint.trim(),
+        webhookEndpoint: form.customApi.webhookEndpoint.trim()
+      };
+    }
+    return base;
+  };
+
+  const resetForm = () => {
+    setForm(initialFormState(isSubmit));
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const validation = validateAgentSubmission({ name, endpoint, pricePerTask });
-    setErrors(validation);
-    if (Object.keys(validation).length > 0) return;
-    const created = addAgent({
-      name: name.trim(),
-      category,
-      provider,
-      model: model.trim() || "claude-sonnet-4.6",
-      description: description.trim() || `${category} agent submitted by ${state.settings.organizationName}.`,
-      protocol,
-      endpoint: endpoint.trim(),
-      authMethod,
-      protocolVersion: protocolVersion.trim() || "MCP 2025-06",
-      tools: toolsText.split(",").map((t) => t.trim()).filter(Boolean),
-      language,
-      pricePerTask: Number(pricePerTask),
-      estimatedTokens: Number(estimatedTokens) || 11500,
-      privateEnv
-    });
-    pushToast(`${created.name} submitted for approval`, "success");
-    onNavigate("/agent/agents");
+    if (submittingRef.current) return;
+    const { fieldErrors, missing, invalid } = validate();
+    setForm((prev) => ({ ...prev, errors: fieldErrors }));
+    if (missing.length > 0 || invalid.length > 0) {
+      notifyError(buildValidationToast(missing, invalid));
+      return;
+    }
+    const payload = buildPayload();
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/agent/ai-agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setForm((prev) => ({
+          ...prev,
+          customApi: { ...initialCustomApiState(), apiKey: "", showApiKey: false }
+        }));
+        notifyError(data.error || "Unable to submit AI agent.");
+        return;
+      }
+      resetForm();
+      notifySuccess("AI agent submitted for review.");
+      onNavigate("/agent/my-agents");
+    } catch {
+      setForm((prev) => ({
+        ...prev,
+        customApi: { ...prev.customApi, apiKey: "", showApiKey: false }
+      }));
+      notifyError("Unable to submit AI agent. Please try again.");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
-  if (isSubmit) {
-    return <div>
-        <PageHeader
-      eyebrow="DEVELOPER HUB"
-      title="Submit an agent for approval"
-      subtitle="Describe what the agent does, how it is priced and how the platform should reach it. Every submission enters the review queue immediately."
-    />
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <div className="space-y-5 xl:col-span-2">
-            {
-      /* Agent details */
-    }
-            <Card className="p-6 space-y-4">
-              <div className="border-b border-border pb-3">
-                <h2 className="text-[14.5px] font-semibold text-foreground">Agent details</h2>
-                <p className="mt-0.5 text-[12px] text-muted-foreground">What clients will see in the marketplace</p>
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Agent name" error={errors.name}>
-                  <Input
-      value={name}
-      onChange={(e) => setName(e.target.value)}
-      placeholder="Ledger Reconciliation Agent"
-    />
-                </Field>
-                <Field label="Category">
-                  <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </Select>
-                </Field>
-              </div>
-              <Field
-      label="Description"
-      hint="At least 30 characters. Describe the tasks the agent handles well and its limits."
-    >
-                <Textarea
-      rows={3}
-      value={description}
-      onChange={(e) => setDescription(e.target.value)}
-      placeholder="Reconciles ledger entries across QuickBooks and PostgreSQL, flags unmatched lines and prepares an audit-ready summary."
-    />
-              </Field>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="AI provider">
-                  <Select value={provider} onChange={(e) => setProvider(e.target.value)}>
-                    {PROVIDERS.map((p) => <option key={p} value={p}>{p}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Model identifier">
-                  <Input
-      value={model}
-      onChange={(e) => setModel(e.target.value)}
-      placeholder="claude-sonnet-4.6"
-    />
-                </Field>
-              </div>
-            </Card>
+  const { errors } = form;
+  const isMcp = form.protocol === "MCP connector";
+  const endpointReady = isMcp ? isMcpEndpoint(form.endpoint.trim()) : isHttpUrl(form.endpoint.trim());
 
-            {
-      /* Pricing */
-    }
-            <Card className="p-6 space-y-4">
-              <div className="border-b border-border pb-3">
-                <h2 className="text-[14.5px] font-semibold text-foreground">Pricing</h2>
-                <p className="mt-0.5 text-[12px] text-muted-foreground">Charged per execution, settled through BAI credits</p>
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Field label="Price per task (USD)" error={errors.pricePerTask}>
-                  <Input type="number" step="0.05" min="0.05" value={pricePerTask} onChange={(e) => setPricePerTask(e.target.value)} />
-                </Field>
-                <Field label="Estimated tokens">
-                  <Input type="number" step="100" value={estimatedTokens} onChange={(e) => setEstimatedTokens(e.target.value)} />
-                </Field>
-                <Field label="Average runtime (min)">
-                  <Input type="number" step="1" value={avgRuntimeMin} onChange={(e) => setAvgRuntimeMin(e.target.value)} />
-                </Field>
-              </div>
-            </Card>
+  const integrationSection = (
+    <Card className="p-6 space-y-4">
+      <div className="border-b border-border pb-3">
+        <h2 className="text-[14.5px] font-semibold text-foreground">Technical integration</h2>
+        <p className="mt-0.5 text-[12px] text-muted-foreground">Choose how BAI will call your agent</p>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {[
+          { value: "MCP connector", desc: "Tool discovery over the Model Context Protocol" },
+          { value: "Custom API", desc: "REST, multipart, or GraphQL API with webhooks" }
+        ].map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => switchProtocol(opt.value)}
+            className={`rounded-xl border p-4 text-left transition-colors ${form.protocol === opt.value ? "border-primary bg-accent/50" : "border-border bg-white hover:bg-secondary/50"}`}
+          >
+            <p className="text-[13px] font-semibold text-foreground">{opt.value}</p>
+            <p className="mt-1 text-[12px] text-muted-foreground">{opt.desc}</p>
+          </button>
+        ))}
+      </div>
+      <Field label={isMcp ? "MCP endpoint" : "API base URL"} error={errors.endpoint}>
+        <Input value={form.endpoint} onChange={(e) => setField("endpoint", e.target.value)}
+          placeholder={isMcp ? "mcp://gateway.example.com/v1" : "https://api.example.com/v1/agent"} />
+      </Field>
 
-            {
-      /* API integration */
-    }
-            <Card className="p-6 space-y-4">
-              <div className="border-b border-border pb-3">
-                <h2 className="text-[14.5px] font-semibold text-foreground">API integration</h2>
-                <p className="mt-0.5 text-[12px] text-muted-foreground">How the platform reaches and authorises your agent</p>
-              </div>
-              <Field label="Endpoint" error={errors.endpoint} hint="HTTPS REST endpoint or mcp:// server address.">
-                <Input
-      value={endpoint}
-      onChange={(e) => setEndpoint(e.target.value)}
-      placeholder="https://api.yourdomain.com/v1/agent"
-    />
-              </Field>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Authentication">
-                  <Select value={authMethod} onChange={(e) => setAuthMethod(e.target.value)}>
-                    <option value="OAuth 2.0">OAuth 2.0</option>
-                    <option value="Bearer token">Bearer token</option>
-                    <option value="API key">API key</option>
-                    <option value="mTLS + Bearer">mTLS + Bearer</option>
-                  </Select>
-                </Field>
-                <Field label="Protocol">
-                  <Select value={restProtocol} onChange={(e) => setRestProtocol(e.target.value)}>
-                    <option value="REST">REST</option>
-                    <option value="MCP">MCP</option>
-                    <option value="GraphQL">GraphQL</option>
-                  </Select>
-                </Field>
-                <Field label="Integrations" hint="Comma separated.">
-                  <Input value={integrations} onChange={(e) => setIntegrations(e.target.value)} placeholder="QuickBooks, PostgreSQL" />
-                </Field>
-                <Field label="Tools exposed" hint="Comma separated tool names.">
-                  <Input value={toolsText} onChange={(e) => setToolsText(e.target.value)} placeholder="ledger.read, ledger.reconcile" />
-                </Field>
-              </div>
-              <div className="space-y-2 pt-1">
-                <span className="text-[12.5px] font-medium text-foreground">Supported environments</span>
-                <div className="flex flex-wrap gap-2">
-                  <button
-      type="button"
-      onClick={() => setGeneralEnv((v) => !v)}
-      className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${generalEnv ? "border-primary/40 bg-accent text-primary" : "border-border bg-white text-muted-foreground hover:text-foreground"}`}
-    >
-                    General security
-                  </button>
-                  <button
-      type="button"
-      onClick={() => setPrivateEnv((v) => !v)}
-      className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${privateEnv ? "border-primary/40 bg-accent text-primary" : "border-border bg-white text-muted-foreground hover:text-foreground"}`}
-    >
-                    Private server
-                  </button>
-                </div>
-              </div>
-            </Card>
+      {isMcp ? (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Authentication" error={errors["mcp.authMethod"]}>
+              <Select value={form.mcp.authMethod} onChange={(e) => setMcpField("authMethod", e.target.value)}>
+                <option value="Bearer token">Bearer token</option>
+                <option value="API key">API key</option>
+                <option value="OAuth 2.0">OAuth 2.0</option>
+                <option value="mTLS + Bearer">mTLS + Bearer</option>
+              </Select>
+            </Field>
+            <Field label="Protocol version" error={errors["mcp.protocolVersion"]}>
+              <Input value={form.mcp.protocolVersion} onChange={(e) => setMcpField("protocolVersion", e.target.value)} placeholder="MCP 2025-06" />
+            </Field>
           </div>
-
-          {
-      /* Right sidebar */
-    }
-          <div className="space-y-4">
-            <Card className="p-5">
-              <h2 className="text-[14px] font-semibold text-foreground">Before you submit</h2>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">The review team checks these first</p>
-              <ul className="mt-4 space-y-2 border-t border-border pt-4 text-[12.5px] text-muted-foreground">
-                <li>• Endpoint reachable and stable over 24 hours</li>
-                <li>• Tool manifest matches the scopes requested</li>
-                <li>• Test credentials valid for the evaluation harness</li>
-                <li>• Data retention described in the agent policy</li>
-                <li>• Pricing and token estimate within 10% of actuals</li>
-              </ul>
-              <Button type="submit" className="mt-5 w-full">
-                <Upload className="h-3.5 w-3.5" />
-                Submit for approval
+          <Field label="Available tools (comma separated)" error={errors["mcp.toolsText"]}>
+            <Input value={form.mcp.toolsText} onChange={(e) => setMcpField("toolsText", e.target.value)} placeholder="ledger.read, ledger.reconcile, report.generate" />
+          </Field>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Authentication" error={errors["mcp.authMethod"]}>
+              <Select value={form.mcp.authMethod} onChange={(e) => setMcpField("authMethod", e.target.value)}>
+                <option value="Bearer token">Bearer token</option>
+                <option value="API key">API key</option>
+                <option value="OAuth 2.0">OAuth 2.0</option>
+                <option value="mTLS + Bearer">mTLS + Bearer</option>
+              </Select>
+            </Field>
+            <Field label="Request format" error={errors["customApi.requestFormat"]}>
+              <Select value={form.customApi.requestFormat} onChange={(e) => setCustomApiField("requestFormat", e.target.value)}>
+                <option value="JSON">JSON</option>
+                <option value="Multipart">Multipart</option>
+                <option value="GraphQL">GraphQL</option>
+              </Select>
+            </Field>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Response format" error={errors["customApi.responseFormat"]}>
+              <Input value={form.customApi.responseFormat} onChange={(e) => setCustomApiField("responseFormat", e.target.value)} placeholder="JSON" />
+            </Field>
+            <Field label="Health-check endpoint" error={errors["customApi.healthCheckEndpoint"]}>
+              <Input value={form.customApi.healthCheckEndpoint} onChange={(e) => setCustomApiField("healthCheckEndpoint", e.target.value)} placeholder="https://api.example.com/health" />
+            </Field>
+          </div>
+          <Field label="API key (stored encrypted)" error={errors["customApi.apiKey"]}>
+            <div className="flex gap-2">
+              <Input type={form.customApi.showApiKey ? "text" : "password"} value={form.customApi.apiKey}
+                onChange={(e) => setCustomApiField("apiKey", e.target.value)} placeholder="Enter API key" autoComplete="off" />
+              <Button type="button" variant="outline" onClick={() => setCustomApiField("showApiKey", !form.customApi.showApiKey)} className="shrink-0">
+                {form.customApi.showApiKey ? "Hide" : "Show"}
               </Button>
-              <p className="mt-2.5 text-center text-[11.5px] text-muted-foreground">
-                Typical decision time: 4 business days
-              </p>
-            </Card>
+            </div>
+          </Field>
+          <Field label="Webhook endpoint" error={errors["customApi.webhookEndpoint"]}>
+              <Input value={form.customApi.webhookEndpoint} onChange={(e) => setCustomApiField("webhookEndpoint", e.target.value)} placeholder="https://api.example.com/webhooks/bai" autoComplete="off" />
+          </Field>
+        </>
+      )}
+    </Card>
+  );
 
-            <Card className="p-5">
-              <h2 className="text-[14px] font-semibold text-foreground">What happens next</h2>
-              <ol className="mt-4 space-y-3 border-t border-border pt-4 text-[12.5px] text-muted-foreground">
-                {[
-      "Automated technical and protocol checks run immediately.",
-      "A reviewer tests the agent against the evaluation suite.",
-      "Security and data handling are assessed.",
-      "The service contract is issued for signature.",
-      "Approved agents go live in the marketplace."
-    ].map((step, i) => <li key={step} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-primary">
-                      {i + 1}
-                    </span>
-                    <span className="leading-snug">{step}</span>
-                  </li>)}
-              </ol>
-              <button
-      type="button"
-      onClick={() => onNavigate("/agent/agents")}
-      className="mt-4 inline-flex w-full items-center justify-center gap-1.5 pt-2 text-[12.5px] font-medium text-primary hover:underline"
-    >
-                <Send className="h-3.5 w-3.5" />
-                Track your submissions
-              </button>
-            </Card>
+  const sharedForm = (
+    <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <div className="space-y-5 xl:col-span-2">
+        <Card className="p-6 space-y-4">
+          <div className="border-b border-border pb-3">
+            <h2 className="text-[14.5px] font-semibold text-foreground">{isSubmit ? "Agent details" : "Basic information"}</h2>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">{isSubmit ? "What clients will see in the marketplace" : "Describe your agent for the BAI marketplace"}</p>
           </div>
-        </form>
-      </div>;
-  }
-  const basicReady = name.trim().length > 0;
-  const endpointReady = /^https?:\/\/|^mcp:\/\//i.test(endpoint.trim());
-  return <div>
-      <PageHeader
-    eyebrow="PROVIDER ONBOARDING"
-    title="Bring Your AI Agent to BAI Incubator."
-    subtitle="Connect your AI agent through MCP or API, submit its technical information, and make it available to businesses after successful review and approval."
-  />
-
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="space-y-5 xl:col-span-2">
-          {
-    /* 1. Basic information */
-  }
-          <Card className="p-6 space-y-4">
-            <h2 className="border-b border-border pb-3 text-[14.5px] font-semibold text-foreground">
-              Basic information
-            </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Agent name" error={errors.name}>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="NeuralWorks Ledger Agent" />
+              <Input value={form.name} onChange={(e) => setField("name", e.target.value)} placeholder="Ledger Reconciliation Agent" />
             </Field>
-            <Field label="Description">
-              <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe what your agent does, its strengths and its limits." />
+            <Field label="Category" error={errors.category}>
+              <Select value={form.category} onChange={(e) => setField("category", e.target.value)}>
+                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
             </Field>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Organization">
-                <Input value={state.settings.organizationName} disabled className="bg-[#f3f5fa]" />
-              </Field>
-              <Field label="Category">
-                <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                </Select>
-              </Field>
-              <Field label="Primary language">
-                <Input value={language} onChange={(e) => setLanguage(e.target.value)} />
-              </Field>
-              <Field label="Model / provider">
-                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder="nw-ledger-1" />
-              </Field>
-            </div>
-          </Card>
-
-          {
-    /* 2. Technical integration */
-  }
-          <Card className="p-6 space-y-4">
-            <div className="border-b border-border pb-3">
-              <h2 className="text-[14.5px] font-semibold text-foreground">Technical integration</h2>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">Choose how BAI will call your agent</p>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {[
-    { value: "MCP connector", desc: "Tool discovery over the Model Context Protocol" },
-    { value: "Custom API", desc: "REST or GraphQL with webhooks" }
-  ].map((opt) => <button
-    key={opt.value}
-    type="button"
-    onClick={() => setProtocol(opt.value)}
-    className={`rounded-xl border p-4 text-left transition-colors ${protocol === opt.value ? "border-primary bg-accent/50" : "border-border bg-white hover:bg-secondary/50"}`}
-  >
-                  <p className="text-[13px] font-semibold text-foreground">{opt.value}</p>
-                  <p className="mt-1 text-[12px] text-muted-foreground">{opt.desc}</p>
-                </button>)}
-            </div>
-            <Field label={protocol === "MCP connector" ? "MCP endpoint" : "API endpoint"} error={errors.endpoint}>
-              <Input
-    value={endpoint}
-    onChange={(e) => setEndpoint(e.target.value)}
-    placeholder="mcp://gateway.neuralworks.ai/v1"
-  />
+          </div>
+          <Field label="Description" error={errors.description} hint="At least 10 characters. Describe the tasks the agent handles well and its limits.">
+            <Textarea rows={3} value={form.description} onChange={(e) => setField("description", e.target.value)} placeholder="Reconciles ledger entries across systems, flags unmatched lines and prepares an audit-ready summary." />
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="AI provider" error={errors.provider}>
+              <Select value={form.provider} onChange={(e) => setField("provider", e.target.value)}>
+                {PROVIDERS.map((p) => <option key={p} value={p}>{p}</option>)}
+              </Select>
             </Field>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Authentication">
-                <Select value={authMethod} onChange={(e) => setAuthMethod(e.target.value)}>
-                  <option value="Bearer token">Bearer token</option>
-                  <option value="API key">API key</option>
-                  <option value="OAuth 2.0">OAuth 2.0</option>
-                  <option value="mTLS + Bearer">mTLS + Bearer</option>
-                </Select>
-              </Field>
-              <Field label="Protocol version">
-                <Input value={protocolVersion} onChange={(e) => setProtocolVersion(e.target.value)} />
-              </Field>
-            </div>
-            <Field label="Available tools (comma separated)">
-              <Input
-    value={toolsText}
-    onChange={(e) => setToolsText(e.target.value)}
-    placeholder="ledger.read, ledger.reconcile, report.generate"
-  />
+            <Field label="Model identifier" error={errors.model}>
+              <Input value={form.model} onChange={(e) => setField("model", e.target.value)} placeholder="claude-sonnet-4.6" />
             </Field>
-          </Card>
+            {!isSubmit ? (
+              <Field label="Primary language" error={errors.language}>
+                <Input value={form.language} onChange={(e) => setField("language", e.target.value)} />
+              </Field>
+            ) : null}
+          </div>
+        </Card>
 
-          {
-    /* 3. Agent capabilities */
-  }
-          <Card className="p-6 space-y-4">
-            <div className="border-b border-border pb-3">
-              <h2 className="text-[14.5px] font-semibold text-foreground">Agent capabilities</h2>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">What clients can ask this agent to do</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {CAPABILITY_TAGS.map((tag) => {
-    const selected = capabilities.includes(tag);
-    return <button
-      key={tag}
-      type="button"
-      onClick={() => toggleCapability(tag)}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${selected ? "border-primary/40 bg-accent text-primary" : "border-border bg-white text-muted-foreground hover:text-foreground"}`}
-    >
-                    {selected ? <Check className="h-3 w-3" /> : null}
-                    {tag}
-                  </button>;
-  })}
-            </div>
-          </Card>
+        {integrationSection}
 
-          {
-    /* 4. Model configuration */
-  }
-          <Card className="p-6 space-y-4">
-            <h2 className="border-b border-border pb-3 text-[14.5px] font-semibold text-foreground">
-              Model configuration
-            </h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Context window (tokens)">
-                <Input type="number" value={contextWindow} onChange={(e) => setContextWindow(e.target.value)} />
-              </Field>
-              <Field label="Max input tokens">
-                <Input type="number" value={maxInputTokens} onChange={(e) => setMaxInputTokens(e.target.value)} />
-              </Field>
-              <Field label="Max output tokens">
-                <Input type="number" value={maxOutputTokens} onChange={(e) => setMaxOutputTokens(e.target.value)} />
-              </Field>
-              <Field label="Price per task (USD)" error={errors.pricePerTask}>
-                <Input type="number" step="0.05" value={pricePerTask} onChange={(e) => setPricePerTask(e.target.value)} />
-              </Field>
-              <Field label="Rate limit (requests / min)">
-                <Input type="number" value={rateLimit} onChange={(e) => setRateLimit(e.target.value)} />
-              </Field>
-            </div>
-          </Card>
+        <Card className="p-6 space-y-4">
+          <div className="border-b border-border pb-3">
+            <h2 className="text-[14.5px] font-semibold text-foreground">Agent capabilities</h2>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">What clients can ask this agent to do</p>
+          </div>
+          {errors.capabilities ? <p className="text-[12px] text-red-600">{errors.capabilities}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            {CAPABILITY_TAGS.map((tag) => {
+              const selected = form.capabilities.includes(tag);
+              return (
+                <button key={tag} type="button" onClick={() => toggleCapability(tag)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${selected ? "border-primary/40 bg-accent text-primary" : "border-border bg-white text-muted-foreground hover:text-foreground"}`}>
+                  {selected ? <Check className="h-3 w-3" /> : null}
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        </Card>
 
-          {
-    /* 5. Security configuration */
-  }
-          <Card className="p-6 space-y-4">
-            <div className="border-b border-border pb-3">
-              <h2 className="text-[14.5px] font-semibold text-foreground">Security configuration</h2>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">Reviewed before approval — inaccurate declarations block publication</p>
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Data handling policy">
-                <Input value={dataHandling} onChange={(e) => setDataHandling(e.target.value)} />
-              </Field>
-              <Field label="Data retention">
-                <Input value={dataRetention} onChange={(e) => setDataRetention(e.target.value)} />
-              </Field>
-              <Field label="Credential management">
-                <Input value={credMgmt} onChange={(e) => setCredMgmt(e.target.value)} />
-              </Field>
-              <Field label="Access permissions">
-                <Input value={accessPerms} onChange={(e) => setAccessPerms(e.target.value)} />
-              </Field>
-              <Field label="Network requirements">
-                <Input value={networkReq} onChange={(e) => setNetworkReq(e.target.value)} />
-              </Field>
-              <div className="space-y-2 pt-1">
-                <span className="text-[12.5px] font-medium text-foreground">Supported environments</span>
-                <label className="flex items-center gap-2 text-[12.5px] text-foreground">
-                  <input type="checkbox" checked={generalEnv} onChange={(e) => setGeneralEnv(e.target.checked)} className="h-4 w-4 rounded accent-primary" />
-                  General security
-                </label>
-                <label className="flex items-center gap-2 text-[12.5px] text-foreground">
-                  <input type="checkbox" checked={privateEnv} onChange={(e) => setPrivateEnv(e.target.checked)} className="h-4 w-4 rounded accent-primary" />
-                  Private high-security
-                </label>
-              </div>
-            </div>
-          </Card>
+        <Card className="p-6 space-y-4">
+          <h2 className="border-b border-border pb-3 text-[14.5px] font-semibold text-foreground">Model configuration</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Context window (tokens)" error={errors.contextWindow}>
+              <Input type="number" min="0" value={form.contextWindow} onChange={(e) => setField("contextWindow", e.target.value)} />
+            </Field>
+            <Field label="Max input tokens" error={errors.maxInputTokens}>
+              <Input type="number" min="0" value={form.maxInputTokens} onChange={(e) => setField("maxInputTokens", e.target.value)} />
+            </Field>
+            <Field label="Max output tokens" error={errors.maxOutputTokens}>
+              <Input type="number" min="0" value={form.maxOutputTokens} onChange={(e) => setField("maxOutputTokens", e.target.value)} />
+            </Field>
+            <Field label="Price per task (USD)" error={errors.pricePerTask}>
+              <Input type="number" step="0.05" min="0.01" value={form.pricePerTask} onChange={(e) => setField("pricePerTask", e.target.value)} />
+            </Field>
+            <Field label="Estimated tokens" error={errors.estimatedTokens}>
+              <Input type="number" min="0" step="100" value={form.estimatedTokens} onChange={(e) => setField("estimatedTokens", e.target.value)} />
+            </Field>
+            <Field label="Average runtime (min)" error={errors.avgRuntimeMin}>
+              <Input type="number" min="0" value={form.avgRuntimeMin} onChange={(e) => setField("avgRuntimeMin", e.target.value)} />
+            </Field>
+            <Field label="Rate limit (requests / min)" error={errors.rateLimit}>
+              <Input type="number" min="0" value={form.rateLimit} onChange={(e) => setField("rateLimit", e.target.value)} />
+            </Field>
+          </div>
+        </Card>
 
-          {
-    /* 6. Technical documentation dropzone */
-  }
-          <Card className="p-6 space-y-4">
-            <div className="border-b border-border pb-3">
-              <h2 className="text-[14.5px] font-semibold text-foreground">Technical documentation</h2>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">Architecture, data flow and security notes</p>
+        <Card className="p-6 space-y-4">
+          <div className="border-b border-border pb-3">
+            <h2 className="text-[14.5px] font-semibold text-foreground">Security configuration</h2>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">Reviewed before approval — inaccurate declarations block publication</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Data handling policy">
+              <Input value={form.dataHandling} onChange={(e) => setField("dataHandling", e.target.value)} />
+            </Field>
+            <Field label="Data retention">
+              <Input value={form.dataRetention} onChange={(e) => setField("dataRetention", e.target.value)} />
+            </Field>
+            <Field label="Credential management">
+              <Input value={form.credMgmt} onChange={(e) => setField("credMgmt", e.target.value)} />
+            </Field>
+            <Field label="Access permissions">
+              <Input value={form.accessPerms} onChange={(e) => setField("accessPerms", e.target.value)} />
+            </Field>
+            <Field label="Network requirements">
+              <Input value={form.networkReq} onChange={(e) => setField("networkReq", e.target.value)} />
+            </Field>
+            <div className="space-y-2 pt-1">
+              <span className="text-[12.5px] font-medium text-foreground">Supported environments</span>
+              <label className="flex items-center gap-2 text-[12.5px] text-foreground">
+                <input type="checkbox" checked={form.generalEnv} onChange={(e) => setField("generalEnv", e.target.checked)} className="h-4 w-4 rounded accent-primary" />
+                General security
+              </label>
+              <label className="flex items-center gap-2 text-[12.5px] text-foreground">
+                <input type="checkbox" checked={form.privateEnv} onChange={(e) => setField("privateEnv", e.target.checked)} className="h-4 w-4 rounded accent-primary" />
+                Private high-security
+              </label>
             </div>
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-input bg-[#f8f9fc] px-6 py-10 text-center transition-colors hover:border-primary/50 hover:bg-accent/20">
-              <FileUp className="h-6 w-6 text-muted-foreground" />
-              <span className="mt-2.5 text-[13px] font-semibold text-foreground">
-                {attachedFile ? attachedFile : "Attach documentation"}
-              </span>
-              <span className="mt-1 text-[12px] text-muted-foreground">PDF or DOCX · up to 25 MB</span>
-              <input
-    type="file"
-    accept=".pdf,.docx,.doc"
-    className="sr-only"
-    onChange={(e) => setAttachedFile(e.target.files?.[0]?.name ?? null)}
-  />
-            </label>
-          </Card>
-        </div>
+          </div>
+        </Card>
 
-        {
-    /* Right sidebar */
-  }
-        <div className="space-y-4">
-          <Card className="p-5">
-            <h2 className="text-[14px] font-semibold text-foreground">Submission checklist</h2>
+        <Card className="p-6 space-y-4">
+          <div className="border-b border-border pb-3">
+            <h2 className="text-[14.5px] font-semibold text-foreground">Technical documentation</h2>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">Architecture, data flow and security notes (optional; not uploaded in this flow)</p>
+          </div>
+          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-input bg-[#f8f9fc] px-6 py-10 text-center transition-colors hover:border-primary/50 hover:bg-accent/20">
+            <FileUp className="h-6 w-6 text-muted-foreground" />
+            <span className="mt-2.5 text-[13px] font-semibold text-foreground">{form.attachedFile ? form.attachedFile : "Attach documentation"}</span>
+            <span className="mt-1 text-[12px] text-muted-foreground">PDF or DOCX · up to 25 MB</span>
+            <input type="file" accept=".pdf,.docx,.doc" className="sr-only" onChange={(e) => setField("attachedFile", e.target.files?.[0]?.name ?? null)} />
+          </label>
+        </Card>
+      </div>
+
+      <div className="space-y-4">
+        <Card className="p-5">
+          <h2 className="text-[14px] font-semibold text-foreground">{isSubmit ? "Before you submit" : "Submission checklist"}</h2>
+          {isSubmit ? (
+            <ul className="mt-4 space-y-2 border-t border-border pt-4 text-[12.5px] text-muted-foreground">
+              <li>• Endpoint reachable and stable over 24 hours</li>
+              <li>• Tool manifest matches the scopes requested</li>
+              <li>• Test credentials valid for the evaluation harness</li>
+              <li>• Data retention described in the agent policy</li>
+              <li>• Pricing and token estimate within 10% of actuals</li>
+            </ul>
+          ) : (
             <ul className="mt-4 space-y-2.5 border-t border-border pt-4 text-[12.5px]">
               {[
-    { label: "Basic information", ready: basicReady },
-    { label: "Technical endpoint", ready: endpointReady },
-    { label: "Capabilities", ready: capabilities.length > 0 },
-    { label: "Security declaration", ready: Boolean(dataHandling.trim()) },
-    { label: "Environment support", ready: generalEnv || privateEnv }
-  ].map((row) => <li key={row.label} className="flex items-center justify-between gap-2">
+                { label: "Basic information", ready: form.name.trim().length > 1 && form.description.trim().length >= 10 },
+                { label: "Technical endpoint", ready: endpointReady },
+                { label: "Capabilities", ready: form.capabilities.length > 0 },
+                { label: "Security declaration", ready: Boolean(form.dataHandling.trim()) },
+                { label: "Environment support", ready: form.generalEnv || form.privateEnv }
+              ].map((row) => (
+                <li key={row.label} className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">{row.label}</span>
-                  <span
-    className={`text-[11px] font-semibold uppercase tracking-[0.04em] ${row.ready ? "text-success" : "text-muted-foreground/70"}`}
-  >
-                    {row.ready ? "\u2713 ready" : "PENDING"}
-                  </span>
-                </li>)}
+                  <span className={`text-[11px] font-semibold uppercase tracking-[0.04em] ${row.ready ? "text-success" : "text-muted-foreground/70"}`}>{row.ready ? "✓ ready" : "PENDING"}</span>
+                </li>
+              ))}
             </ul>
-            <Button type="submit" className="mt-5 w-full">
-              <Sparkles className="h-3.5 w-3.5" />
-              Submit for review
-            </Button>
-            <p className="mt-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
-              Submission starts technical testing, security assessment and the contract workflow. Your agent is not visible to clients until every stage completes.
-            </p>
-          </Card>
+          )}
+          <Button type="submit" className="mt-5 w-full" disabled={submitting}>
+            {isSubmit ? <Upload className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+            {submitting ? "Submitting..." : "Submit for review"}
+          </Button>
+          <p className="mt-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
+            {isSubmit ? "Typical decision time: 4 business days" : "Submission starts technical testing, security assessment and the contract workflow. Your agent is not visible to clients until every stage completes."}
+          </p>
+        </Card>
 
-          <Card className="p-5">
-            <h2 className="text-[14px] font-semibold text-foreground">What review covers</h2>
-            <ol className="mt-4 space-y-2 border-t border-border pt-4 text-[12.5px] text-muted-foreground">
-              <li><span className="mr-2 font-semibold text-primary">1</span>Technical integration testing</li>
-              <li><span className="mr-2 font-semibold text-primary">2</span>API / MCP compatibility</li>
-              <li><span className="mr-2 font-semibold text-primary">3</span>Authentication &amp; permissions</li>
-              <li><span className="mr-2 font-semibold text-primary">4</span>Security &amp; data handling</li>
-              <li><span className="mr-2 font-semibold text-primary">5</span>Performance &amp; token efficiency</li>
-              <li><span className="mr-2 font-semibold text-primary">6</span>Contract &amp; disclosure</li>
-            </ol>
-          </Card>
-        </div>
-      </form>
-    </div>;
+        <Card className="p-5">
+          <h2 className="text-[14px] font-semibold text-foreground">What happens next</h2>
+          <ol className="mt-4 space-y-3 border-t border-border pt-4 text-[12.5px] text-muted-foreground">
+            {(isSubmit
+              ? [
+                  "Automated technical and protocol checks run immediately.",
+                  "A reviewer tests the agent against the evaluation suite.",
+                  "Security and data handling are assessed.",
+                  "The service contract is issued for signature.",
+                  "Approved agents go live in the marketplace."
+                ]
+              : [
+                  "Technical integration testing",
+                  "API / MCP compatibility",
+                  "Authentication & permissions",
+                  "Security & data handling",
+                  "Performance & token efficiency",
+                  "Contract & disclosure"
+                ]
+            ).map((step, i) => (
+              <li key={step} className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-primary">{i + 1}</span>
+                <span className="leading-snug">{step}</span>
+              </li>
+            ))}
+          </ol>
+          <button type="button" onClick={() => onNavigate("/agent/my-agents")} className="mt-4 inline-flex w-full items-center justify-center gap-1.5 pt-2 text-[12.5px] font-medium text-primary hover:underline">
+            <Send className="h-3.5 w-3.5" />
+            Track your submissions
+          </button>
+        </Card>
+      </div>
+    </form>
+  );
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow={isSubmit ? "DEVELOPER HUB" : "PROVIDER ONBOARDING"}
+        title={isSubmit ? "Submit an agent for approval" : "Bring Your AI Agent to BAI Incubator."}
+        subtitle={isSubmit
+          ? "Describe what the agent does, how it is priced and how the platform should reach it. Every submission enters the review queue immediately."
+          : "Connect your AI agent through MCP or API, submit its technical information, and make it available to businesses after successful review and approval."}
+      />
+      {sharedForm}
+    </div>
+  );
 }
-export {
-  AgentOnboardingPage
-};
+
+export { AgentOnboardingPage };

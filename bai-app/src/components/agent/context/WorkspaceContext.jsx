@@ -112,7 +112,7 @@ function WorkspaceProvider({ children }) {
             body: `${created.name} entered the evaluation queue.`,
             timestamp: "DEC 10, 2026, 09:45 AM",
             read: false,
-            href: "/agent/agents"
+            href: "/agent/my-agents"
           },
           ...prev.notifications
         ]

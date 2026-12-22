@@ -14,6 +14,10 @@ export const metadata: Metadata = {
   title: "BAI Incubator — AI Agent Marketplace & Orchestration",
   description:
     "Connect your business systems, discover compatible AI agents, choose your security environment, and execute intelligent workflows through one centralized platform.",
+  icons: {
+    icon: "/bai-logo.jpeg",
+    apple: "/bai-logo.jpeg",
+  },
 };
 
 export default function RootLayout({

@@ -53,10 +53,10 @@ function DashboardPage({ onNavigate }) {
     title="Your AI Agent Workspace"
     subtitle="Registration status, marketplace performance, execution volume and payouts for your organization."
     actions={<>
-            <Button variant="outline" onClick={() => onNavigate("/agent/agents")}>
+            <Button variant="outline" onClick={() => onNavigate("/agent/my-agents")}>
               My agents
             </Button>
-            <Button onClick={() => onNavigate("/agent/agents/new")}>Register agent</Button>
+            <Button onClick={() => onNavigate("/agent/register-agent")}>Register agent</Button>
           </>}
   />
 
@@ -320,7 +320,7 @@ function DashboardPage({ onNavigate }) {
                     <td className="px-5 py-3.5 text-right">
                       <button
     type="button"
-    onClick={() => onNavigate(`/agent/agents/${agent.id}/approval`)}
+    onClick={() => onNavigate(`/agent/my-agents/${agent.id}`)}
     className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline"
   >
                         Open

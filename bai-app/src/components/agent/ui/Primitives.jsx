@@ -68,7 +68,7 @@ function StatusPill({
   } else if (normalized === "under review" || normalized === "pending" || normalized === "in progress" || normalized === "processing" || normalized === "medium" || normalized === "awaiting client review" || normalized === "invited") {
     cls = "bg-[#fef7e6] text-[#a66d0d] border-[#f6e3b3]";
     dot = "bg-[#d99720]";
-  } else if (normalized === "failed" || normalized === "high" || normalized === "suspended") {
+  } else if (normalized === "failed" || normalized === "high" || normalized === "suspended" || normalized === "rejected") {
     cls = "bg-[#fdeeee] text-[#be3636] border-[#f8d0d0]";
     dot = "bg-[#dc4b4b]";
   } else if (normalized === "running" || normalized === "new" || normalized === "production") {

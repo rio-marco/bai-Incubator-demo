@@ -84,7 +84,7 @@ function DeveloperHubPage({ onNavigate }) {
             </div>
             <button
     type="button"
-    onClick={() => onNavigate("/agent/agents")}
+    onClick={() => onNavigate("/agent/my-agents")}
     className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline whitespace-nowrap"
   >
               Manage
@@ -129,7 +129,7 @@ function DeveloperHubPage({ onNavigate }) {
                       </button>
                       <button
     type="button"
-    onClick={() => onNavigate(`/agent/agents/${agent.id}/approval`)}
+    onClick={() => onNavigate(`/agent/my-agents/${agent.id}`)}
     className="text-[12.5px] font-medium text-[#3b4252] hover:text-foreground hover:underline"
   >
                         Approval

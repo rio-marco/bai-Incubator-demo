@@ -2,9 +2,7 @@
 
 import {
   LayoutGrid,
-  Rocket,
   Bot,
-  Upload,
   Sparkles,
   FileText,
   TrendingUp,
@@ -12,11 +10,9 @@ import {
   BarChart3,
   Activity,
   Gauge,
-  Banknote,
   Wallet,
   Receipt,
   CreditCard,
-  Users,
   KeyRound,
   LifeBuoy,
   Settings,
@@ -25,6 +21,7 @@ import {
   X
 } from "lucide-react";
 import { AppLink } from "../lib/router";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useAuth } from "@/components/providers/auth-provider";
 const SIDEBAR_SECTIONS = [
@@ -32,10 +29,10 @@ const SIDEBAR_SECTIONS = [
     title: "WORKSPACE",
     items: [
       { label: "Dashboard", href: "/agent/dashboard", icon: LayoutGrid },
-      { label: "Developer Hub", href: "/agent/developer-hub", icon: Rocket },
-      { label: "My Agents", href: "/agent/agents", icon: Bot },
-      { label: "Submit Agent", href: "/agent/submit-agent", icon: Upload },
-      { label: "Register Agent", href: "/agent/agents/new", icon: Sparkles },
+      // { label: "Developer Hub", href: "/agent/developer-hub", icon: Rocket },
+      { label: "My Agents", href: "/agent/my-agents", icon: Bot },
+      // { label: "Submit Agent", href: "/agent/submit-agent", icon: Upload },
+      { label: "Register Agent", href: "/agent/register-agent", icon: Sparkles },
       { label: "Documentation", href: "/agent/developer-docs", icon: FileText }
     ]
   },
@@ -52,7 +49,7 @@ const SIDEBAR_SECTIONS = [
   {
     title: "BUSINESS",
     items: [
-      { label: "Developer Payouts", href: "/agent/developer-payouts", icon: Banknote },
+      // { label: "Developer Payouts", href: "/agent/developer-payouts", icon: Banknote },
       { label: "Finance", href: "/agent/finance", icon: Wallet },
       { label: "Invoices", href: "/agent/invoices", icon: Receipt },
       { label: "Payment Methods", href: "/agent/payment-methods", icon: CreditCard }
@@ -61,7 +58,7 @@ const SIDEBAR_SECTIONS = [
   {
     title: "ORGANIZATION",
     items: [
-      { label: "Team", href: "/agent/team", icon: Users },
+      // { label: "Team", href: "/agent/team", icon: Users },
       { label: "API Keys", href: "/agent/api-keys", icon: KeyRound },
       { label: "Support Board", href: "/agent/support-tickets", icon: LifeBuoy },
       { label: "Settings", href: "/agent/settings", icon: Settings },
@@ -94,12 +91,7 @@ function SidebarContent({
     }}
     className="flex items-center gap-2.5 whitespace-nowrap"
   >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-[11px] font-bold tracking-tight text-white shadow-[0_2px_6px_rgba(101,92,255,0.28)]">
-            BAI
-          </span>
-          <span className="text-[14.5px] font-semibold tracking-[-0.015em] text-foreground">
-            BAI Incubator
-          </span>
+          <BrandLogo priority className="h-[48px] w-auto" />
         </AppLink>
         {onCloseMobile ? <button
     type="button"
@@ -139,7 +131,7 @@ function SidebarContent({
             <ul className="space-y-0.5">
               {section.items.map((item) => {
     const Icon = item.icon;
-    const active = pathname === item.href || item.href === "/agent/agents" && pathname.startsWith("/agent/agents/") && pathname !== "/agent/agents/new";
+    const active = pathname === item.href || item.href === "/agent/register-agent" && pathname === "/agent/agents/new" || item.href === "/agent/my-agents" && (pathname.startsWith("/agent/my-agents/") || pathname.startsWith("/agent/agents/")) && pathname !== "/agent/agents/new";
     return <li key={item.href}>
                     <AppLink
       href={item.href}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { Check, ShieldCheck } from "lucide-react";
 
 type Stat = { value: string; label: string };
@@ -28,14 +29,8 @@ export function AuthShell({
     <div className="flex min-h-screen bg-background">
       <div className="flex w-full flex-col justify-center px-6 py-10 sm:px-12 lg:w-[52%] lg:px-20">
         <div className="mx-auto w-full max-w-[400px]">
-          <Link className="group flex items-center gap-2.5" href="/">
-            <span className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-[10px] bg-primary text-[13px] font-extrabold tracking-tight text-primary-foreground shadow-sm">
-              BAI
-              <span className="absolute -right-3 -top-3 h-6 w-6 rounded-full bg-white/25" />
-            </span>
-            <span className="text-[15px] font-semibold tracking-tight text-foreground">
-              BAI Incubator
-            </span>
+          <Link className="inline-flex w-fit items-center" href="/">
+            <BrandLogo priority className="h-[58px] w-auto" />
           </Link>
 
           {children}

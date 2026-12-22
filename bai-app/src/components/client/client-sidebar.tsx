@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import {
@@ -86,9 +87,10 @@ export default function ClientSidebar() {
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-[252px] flex-col border-r border-[#e9ebf1] bg-white">
-      <div className="flex h-[56px] shrink-0 items-center gap-2 px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#6059f9] text-[13px] font-bold text-white">BAI</div>
-        <span className="text-[15px] font-bold text-[#161821]">BAI Incubator</span>
+      <div className="flex h-[72px] shrink-0 items-center px-4">
+        <Link href="/client/dashboard" aria-label="BAI Incubator" className="inline-flex">
+          <BrandLogo priority className="h-[58px] w-auto" />
+        </Link>
       </div>
 
       <div className="flex-1 overflow-y-auto pb-4">

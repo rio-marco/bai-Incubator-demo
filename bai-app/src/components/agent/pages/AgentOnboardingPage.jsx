@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, FileUp, Send, Sparkles, Upload } from "lucide-react";
 import { Button, Card, Field, Input, PageHeader, Select, Textarea } from "../ui/Primitives";
 import { notifyError, notifySuccess } from "@/lib/toast";
@@ -67,8 +67,7 @@ function initialFormState(isSubmit) {
     name: "",
     category: CATEGORIES[0],
     description: "",
-    provider: PROVIDERS[0],
-    model: "",
+    providerModels: [{ provider: PROVIDERS[0], model: "" }],
     language: "English",
     pricePerTask: "1.25",
     estimatedTokens: "11500",
@@ -94,11 +93,106 @@ function initialFormState(isSubmit) {
   };
 }
 
-function AgentOnboardingPage({ variant, onNavigate }) {
+function AgentOnboardingPage({ variant, agentId = "", onNavigate }) {
   const isSubmit = variant === "submit";
+  const isEdit = variant === "edit";
   const [form, setForm] = useState(() => initialFormState(isSubmit));
   const [submitting, setSubmitting] = useState(false);
+  const [loadingAgent, setLoadingAgent] = useState(isEdit);
+  const [existingApiKeyConfigured, setExistingApiKeyConfigured] = useState(false);
   const submittingRef = useRef(false);
+
+  useEffect(() => {
+    if (!isEdit || !agentId) return;
+
+    let cancelled = false;
+
+    const loadAgent = async () => {
+      try {
+        const response = await fetch(`/api/agent/ai-agents/${agentId}`, {
+          cache: "no-store",
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(data.error || "Unable to load AI agent.");
+        }
+
+        const agent = data.agent;
+        if (!agent || agent.reviewStatus === "Approved") {
+          throw new Error("This AI agent is not available for editing.");
+        }
+
+        if (cancelled) return;
+
+        const modelConfig = agent.modelConfig || {};
+        const pricing = agent.pricing || {};
+        const security = agent.security || {};
+        const environments = security.supportedEnvironments || {};
+        const customApi = agent.customApi || {};
+        const mcp = agent.mcp || {};
+
+        setExistingApiKeyConfigured(Boolean(customApi.apiKeyConfigured));
+        setForm((prev) => ({
+          ...prev,
+          name: agent.name || "",
+          category: CATEGORIES.includes(agent.category) ? agent.category : CATEGORIES[0],
+          description: agent.description || "",
+          providerModels: Array.isArray(agent.providerModels) && agent.providerModels.length
+            ? agent.providerModels.map((pair) => ({
+                provider: PROVIDERS.includes(pair.provider) ? pair.provider : PROVIDERS[0],
+                model: pair.model || "",
+              }))
+            : [{ provider: agent.provider || PROVIDERS[0], model: agent.model || "" }],
+          language: agent.language || "English",
+          pricePerTask: pricing.pricePerTask == null ? "" : String(pricing.pricePerTask),
+          estimatedTokens: pricing.estimatedTokens == null ? "" : String(pricing.estimatedTokens),
+          avgRuntimeMin: pricing.avgRuntimeMin == null ? "" : String(pricing.avgRuntimeMin),
+          contextWindow: modelConfig.contextWindow == null ? "" : String(modelConfig.contextWindow),
+          maxInputTokens: modelConfig.maxInputTokens == null ? "" : String(modelConfig.maxInputTokens),
+          maxOutputTokens: modelConfig.maxOutputTokens == null ? "" : String(modelConfig.maxOutputTokens),
+          rateLimit: modelConfig.rateLimitPerMinute == null ? "" : String(modelConfig.rateLimitPerMinute),
+          protocol: agent.integrationType || "MCP connector",
+          endpoint: agent.endpoint || "",
+          mcp: {
+            authMethod: mcp.authentication || "Bearer token",
+            protocolVersion: mcp.protocolVersion || "MCP 2025-06",
+            toolsText: Array.isArray(mcp.tools) ? mcp.tools.join(", ") : "",
+          },
+          customApi: {
+            requestFormat: customApi.requestFormat || "JSON",
+            responseFormat: customApi.responseFormat || "JSON",
+            apiKey: "",
+            showApiKey: false,
+            healthCheckEndpoint: customApi.healthCheckEndpoint || "",
+            webhookEndpoint: customApi.webhookEndpoint || "",
+          },
+          capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : [],
+          dataHandling: security.dataHandling || "",
+          dataRetention: security.dataRetention || "",
+          credMgmt: security.credentialManagement || "",
+          accessPerms: security.accessPermissions || "",
+          networkReq: security.networkRequirements || "",
+          generalEnv: Boolean(environments.general),
+          privateEnv: Boolean(environments.private),
+          errors: {},
+        }));
+      } catch (error) {
+        if (!cancelled) {
+          notifyError(error.message || "Unable to load AI agent.");
+          onNavigate("/agent/my-agents");
+        }
+      } finally {
+        if (!cancelled) setLoadingAgent(false);
+      }
+    };
+
+    loadAgent();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, agentId, onNavigate]);
 
   const setField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -188,8 +282,25 @@ function AgentOnboardingPage({ variant, onNavigate }) {
     requireText("name", "Agent Name", form.name, { min: 2, max: 120 });
     requireText("description", "Description", form.description, { min: 10, max: 5000 });
     requireText("category", "Category", form.category, { allowed: CATEGORIES });
-    requireText("provider", "AI Provider", form.provider, { allowed: PROVIDERS });
-    requireText("model", "Model Identifier", form.model, { min: 1, max: 200 });
+    if (!Array.isArray(form.providerModels) || form.providerModels.length === 0) {
+      missing.push("At least one AI provider and model");
+    } else {
+      form.providerModels.forEach((pair, index) => {
+        const provider = String(pair.provider ?? "").trim();
+        const model = String(pair.model ?? "").trim();
+        if (!PROVIDERS.includes(provider)) {
+          invalid.push(`Provider ${index + 1}: select a valid provider.`);
+        }
+        if (!model) {
+          missing.push(`Model Identifier ${index + 1}`);
+        } else if (model.length > 200) {
+          invalid.push(`Model Identifier ${index + 1}: maximum 200 characters.`);
+        }
+      });
+      if (form.providerModels.length > 20) {
+        invalid.push("You can add a maximum of 20 provider/model pairs.");
+      }
+    }
     if (!isSubmit) {
       requireText("language", "Primary Language", form.language, { min: 1, max: 80 });
     }
@@ -222,7 +333,7 @@ function AgentOnboardingPage({ variant, onNavigate }) {
       requireText("customApi.requestFormat", "Request Format", form.customApi.requestFormat, { allowed: REQUEST_FORMATS });
       requireText("customApi.responseFormat", "Response Format", form.customApi.responseFormat, { min: 1, max: 120 });
       const apiKey = String(form.customApi.apiKey ?? "");
-      if (!apiKey.trim()) {
+      if (!apiKey.trim() && !(isEdit && existingApiKeyConfigured)) {
         missing.push("API Key");
         fieldErrors["customApi.apiKey"] = "API key is required.";
       } else if (apiKey.length > 4096) {
@@ -278,8 +389,9 @@ function AgentOnboardingPage({ variant, onNavigate }) {
       name: form.name.trim(),
       description: form.description.trim(),
       category: form.category,
-      provider: form.provider,
-      model: form.model.trim(),
+      provider: form.providerModels[0]?.provider ?? PROVIDERS[0],
+      model: form.providerModels[0]?.model.trim() ?? "",
+      providerModels: form.providerModels.map((pair) => ({ provider: pair.provider, model: pair.model.trim() })),
       language: form.language.trim() || "English",
       integrationType: form.protocol,
       endpoint: form.endpoint.trim(),
@@ -315,7 +427,7 @@ function AgentOnboardingPage({ variant, onNavigate }) {
       base.customApi = {
         requestFormat: form.customApi.requestFormat,
         responseFormat: form.customApi.responseFormat.trim(),
-        apiKey: form.customApi.apiKey,
+        ...(form.customApi.apiKey.trim() ? { apiKey: form.customApi.apiKey } : {}),
         healthCheckEndpoint: form.customApi.healthCheckEndpoint.trim(),
         webhookEndpoint: form.customApi.webhookEndpoint.trim()
       };
@@ -340,23 +452,28 @@ function AgentOnboardingPage({ variant, onNavigate }) {
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const res = await fetch("/api/agent/ai-agents", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
+      const res = await fetch(
+        isEdit ? `/api/agent/ai-agents/${agentId}` : "/api/agent/ai-agents",
+        {
+          method: isEdit ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setForm((prev) => ({
           ...prev,
-          customApi: { ...initialCustomApiState(), apiKey: "", showApiKey: false }
+          customApi: { ...prev.customApi, apiKey: "", showApiKey: false }
         }));
         notifyError(data.error || "Unable to submit AI agent.");
         return;
       }
       resetForm();
-      notifySuccess("AI agent submitted for review.");
-      onNavigate("/agent/my-agents");
+      notifySuccess(isEdit
+        ? "AI agent updated and resubmitted for review."
+        : "AI agent submitted for review.");
+      onNavigate(isEdit ? `/agent/my-agents/${agentId}` : "/agent/my-agents");
     } catch {
       setForm((prev) => ({
         ...prev,
@@ -447,6 +564,7 @@ function AgentOnboardingPage({ variant, onNavigate }) {
             </Field>
           </div>
           <Field label="API key (stored encrypted)" error={errors["customApi.apiKey"]}>
+            {isEdit && existingApiKeyConfigured ? <p className="mb-1 text-[11px] text-muted-foreground">Leave blank to keep the existing encrypted API key.</p> : null}
             <div className="flex gap-2">
               <Input type={form.customApi.showApiKey ? "text" : "password"} value={form.customApi.apiKey}
                 onChange={(e) => setCustomApiField("apiKey", e.target.value)} placeholder="Enter API key" autoComplete="off" />
@@ -468,7 +586,7 @@ function AgentOnboardingPage({ variant, onNavigate }) {
       <div className="space-y-5 xl:col-span-2">
         <Card className="p-6 space-y-4">
           <div className="border-b border-border pb-3">
-            <h2 className="text-[14.5px] font-semibold text-foreground">{isSubmit ? "Agent details" : "Basic information"}</h2>
+            <h2 className="text-[14.5px] font-semibold text-foreground">{isEdit ? "Edit agent details" : isSubmit ? "Agent details" : "Basic information"}</h2>
             <p className="mt-0.5 text-[12px] text-muted-foreground">{isSubmit ? "What clients will see in the marketplace" : "Describe your agent for the BAI marketplace"}</p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -484,15 +602,49 @@ function AgentOnboardingPage({ variant, onNavigate }) {
           <Field label="Description" error={errors.description} hint="At least 10 characters. Describe the tasks the agent handles well and its limits.">
             <Textarea rows={3} value={form.description} onChange={(e) => setField("description", e.target.value)} placeholder="Reconciles ledger entries across systems, flags unmatched lines and prepares an audit-ready summary." />
           </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="AI provider" error={errors.provider}>
-              <Select value={form.provider} onChange={(e) => setField("provider", e.target.value)}>
-                {PROVIDERS.map((p) => <option key={p} value={p}>{p}</option>)}
-              </Select>
-            </Field>
-            <Field label="Model identifier" error={errors.model}>
-              <Input value={form.model} onChange={(e) => setField("model", e.target.value)} placeholder="claude-sonnet-4.6" />
-            </Field>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-[13px] font-semibold text-foreground">AI providers and models</h3>
+                <p className="text-[11.5px] text-muted-foreground">Add every provider/model combination supported by this agent.</p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={form.providerModels.length >= 20}
+                onClick={() => setField("providerModels", [...form.providerModels, { provider: PROVIDERS[0], model: "" }])}
+              >
+                Add another provider
+              </Button>
+            </div>
+            {form.providerModels.map((pair, index) => (
+              <div key={index} className="grid grid-cols-1 items-end gap-3 rounded-xl border border-border p-3 sm:grid-cols-[1fr_1fr_auto]">
+                <Field label={`AI provider ${index + 1}`}>
+                  <Select
+                    value={pair.provider}
+                    onChange={(e) => setField("providerModels", form.providerModels.map((item, i) => i === index ? { ...item, provider: e.target.value } : item))}
+                  >
+                    {PROVIDERS.map((provider) => <option key={provider} value={provider}>{provider}</option>)}
+                  </Select>
+                </Field>
+                <Field label={`Model identifier ${index + 1}`}>
+                  <Input
+                    value={pair.model}
+                    onChange={(e) => setField("providerModels", form.providerModels.map((item, i) => i === index ? { ...item, model: e.target.value } : item))}
+                    placeholder="e.g. GPT-6.3 Astra"
+                    maxLength={200}
+                  />
+                </Field>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={form.providerModels.length === 1}
+                  onClick={() => setField("providerModels", form.providerModels.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
             {!isSubmit ? (
               <Field label="Primary language" error={errors.language}>
                 <Input value={form.language} onChange={(e) => setField("language", e.target.value)} />
@@ -670,14 +822,25 @@ function AgentOnboardingPage({ variant, onNavigate }) {
     </form>
   );
 
+  if (loadingAgent) {
+    return (
+      <div>
+        <PageHeader eyebrow="MY AGENTS" title="Edit AI Agent" subtitle="Loading saved configuration..." />
+        <Card className="p-6 text-center text-[13px] text-muted-foreground">Loading AI agent details...</Card>
+      </div>
+    );
+  }
+
   return (
     <div>
       <PageHeader
-        eyebrow={isSubmit ? "DEVELOPER HUB" : "PROVIDER ONBOARDING"}
-        title={isSubmit ? "Submit an agent for approval" : "Bring Your AI Agent to BAI Incubator."}
-        subtitle={isSubmit
-          ? "Describe what the agent does, how it is priced and how the platform should reach it. Every submission enters the review queue immediately."
-          : "Connect your AI agent through MCP or API, submit its technical information, and make it available to businesses after successful review and approval."}
+        eyebrow={isEdit ? "MY AGENTS" : isSubmit ? "DEVELOPER HUB" : "PROVIDER ONBOARDING"}
+        title={isEdit ? "Edit AI Agent" : isSubmit ? "Submit an agent for approval" : "Bring Your AI Agent to BAI Incubator."}
+        subtitle={isEdit
+          ? "Update the configuration and submit it for review again."
+          : isSubmit
+            ? "Describe what the agent does, how it is priced and how the platform should reach it. Every submission enters the review queue immediately."
+            : "Connect your AI agent through MCP or API, submit its technical information, and make it available to businesses after successful review and approval."}
       />
       {sharedForm}
     </div>

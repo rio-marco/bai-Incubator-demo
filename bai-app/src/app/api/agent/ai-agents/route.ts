@@ -74,6 +74,7 @@ export async function POST(req: Request) {
       category: input.category,
       provider: input.provider,
       model: input.model,
+      providerModels: input.providerModels,
       language: input.language,
       integrationType: input.integrationType,
       endpoint: input.endpoint,

@@ -97,7 +97,7 @@ function MyAgentsPage({ onNavigate }) {
                     >
                       {agent.name}
                     </button>
-                    <p className="mt-0.5 font-mono text-[11.5px] text-muted-foreground">{agent.provider} / {agent.model}</p>
+                    <p className="mt-0.5 font-mono text-[11.5px] text-muted-foreground">{(agent.providerModels?.length ? agent.providerModels : [{ provider: agent.provider, model: agent.model }]).map((pair) => `${pair.provider} / ${pair.model}`).join(" · ")}</p>
                   </div>
                 </div>
                 <StatusPill status={agent.reviewStatus || "Pending"} />
@@ -132,13 +132,18 @@ function MyAgentsPage({ onNavigate }) {
                 </div>
               ) : null}
 
-              <div className="mt-4 grid grid-cols-2 gap-2.5">
-                <Button variant="outline" onClick={() => onNavigate(`/agent/agents/${agent.id}/testing`)}>
+              <div className={`mt-auto pt-4 grid gap-2.5 ${agent.reviewStatus === "Approved" ? "grid-cols-1" : "grid-cols-2"}`}>
+                {/* <Button variant="outline" onClick={() => onNavigate(`/agent/agents/${agent.id}/testing`)}>
                   Testing
+                </Button> */}
+                <Button variant="outline" onClick={() => onNavigate(`/agent/my-agents/${agent.id}`)}>
+                  Details
                 </Button>
-                <Button onClick={() => onNavigate(`/agent/my-agents/${agent.id}`)}>
-                  Approval
-                </Button>
+                {agent.reviewStatus !== "Approved" ? (
+                  <Button onClick={() => onNavigate(`/agent/my-agents/${agent.id}/edit`)}>
+                    Edit
+                  </Button>
+                ) : null}
               </div>
             </Card>
           ))}

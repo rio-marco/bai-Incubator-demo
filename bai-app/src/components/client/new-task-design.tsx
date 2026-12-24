@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { notifyError } from "@/lib/toast";
 import {
   Check,
   FileText,
@@ -58,33 +60,119 @@ const DATA_SOURCES = [
   },
 ];
 
-const AGENTS = [
-  { id: "finance", name: "Finance & Accounting Agent", price: "0.14" },
-  { id: "business", name: "Business Operations Agent", price: "0.12" },
-  { id: "research", name: "Research & Analysis Agent", price: "0.16" },
-];
-
 const formatNumber = (value: number) =>
   new Intl.NumberFormat("en-US").format(value);
 
+type RecommendedAgent = {
+  id: string;
+  name: string;
+  pricing: { pricePerTask: number | null };
+};
+
 export default function NewTaskDesign() {
+  const router = useRouter();
   const [description, setDescription] = useState("");
-  const [selectedAgentId, setSelectedAgentId] = useState("finance");
   const [selectedSources, setSelectedSources] = useState(["src-qb"]);
   const [duration, setDuration] = useState<"one-time" | "ongoing">("one-time");
-  const [scheduleFreq, setScheduleFreq] = useState(
-    "Weekly · Mondays 07:00"
-  );
   const [environment, setEnvironment] = useState("Private");
+  const [agents, setAgents] = useState<RecommendedAgent[]>([]);
+  const [agentsLoading, setAgentsLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [scheduleFrequency, setScheduleFrequency] = useState("Weekly");
+  const [timeZone, setTimeZone] = useState("Asia/Kolkata");
+  const [startDate, setStartDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  });
+  const [endDate, setEndDate] = useState("");
+  const [tokenBudget, setTokenBudget] = useState("10000");
+  const [maximumRecurringBudget, setMaximumRecurringBudget] = useState("");
 
-  const selectedAgent =
-    AGENTS.find((agent) => agent.id === selectedAgentId) ?? AGENTS[0];
+  const estimatedTokens = Math.max(0, Math.ceil(description.trim().length / 4));
+  const agentPrices = agents
+    .map((agent) => agent.pricing.pricePerTask)
+    .filter((price): price is number => typeof price === "number" && Number.isFinite(price));
+  const estimatedCostMin = agentPrices.length ? Math.min(...agentPrices) : null;
+  const estimatedCostMax = agentPrices.length ? Math.max(...agentPrices) : null;
 
-  const estimatedTokens =
-    9000 + Math.max(0, selectedSources.length - 1) * 1500;
-  const estimatedCost = (
-    (estimatedTokens / 1000) * Number(selectedAgent.price)
-  ).toFixed(2);
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/client/agents/recommended", { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Unable to load approved agents.");
+        return data;
+      })
+      .then((data) => {
+        if (active) setAgents(Array.isArray(data.agents) ? data.agents : []);
+      })
+      .catch((error) => {
+        if (active) notifyError(error instanceof Error ? error.message : "Unable to load approved agents.");
+      })
+      .finally(() => {
+        if (active) setAgentsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubmit = async () => {
+    if (submitting) return;
+
+    if (description.trim().length < 10) {
+      notifyError("Please enter a task description of at least 10 characters.");
+      return;
+    }
+
+    if (duration === "ongoing") {
+      if (!startDate || (endDate && endDate < startDate)) {
+        notifyError("Please select valid start and end dates.");
+        return;
+      }
+      if (!Number.isSafeInteger(Number(tokenBudget)) || Number(tokenBudget) < 1) {
+        notifyError("Enter a valid token budget per execution.");
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/client/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: description.trim(),
+          sources: selectedSources,
+          duration,
+          ...(duration === "ongoing"
+            ? {
+                recurringSchedule: {
+                  frequency: scheduleFrequency,
+                  timeZone,
+                  startDate,
+                  endDate: endDate || null,
+                  tokenBudgetPerExecution: Number(tokenBudget),
+                  maximumRecurringBudget,
+                },
+              }
+            : {}),
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to create task.");
+      }
+
+      router.push(`/client/agents/recommended?taskId=${encodeURIComponent(data.task.id)}`);
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Unable to create task.");
+      setSubmitting(false);
+    }
+  };
 
   const toggleSource = (id: string) => {
     setSelectedSources((current) =>
@@ -131,7 +219,7 @@ export default function NewTaskDesign() {
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="assigned-agent"
@@ -170,7 +258,7 @@ export default function NewTaskDesign() {
                   <option value="General">General Security pool</option>
                 </select>
               </div>
-            </div>
+            </div> */}
 
             <textarea
               rows={5}
@@ -196,7 +284,7 @@ export default function NewTaskDesign() {
               ))}
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#f0f2f7] pt-3 text-[12px]">
+            {/* <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#f0f2f7] pt-3 text-[12px]">
               <span className="text-[#717a8e] tabular-nums">
                 {description.length} characters · estimated{" "}
                 {formatNumber(estimatedTokens)} tokens
@@ -207,7 +295,7 @@ export default function NewTaskDesign() {
               >
                 Save prompt
               </button>
-            </div>
+            </div> */}
           </section>
 
           {/* B. Select data sources */}
@@ -332,24 +420,98 @@ export default function NewTaskDesign() {
             </div>
 
             {duration === "ongoing" && (
-              <div className="mt-3.5 rounded-xl border border-[#cfcaff] bg-[#f8f7ff] p-3.5">
-                <label
-                  htmlFor="recurring-schedule"
-                  className="mb-1 block text-[11.5px] font-medium text-[#4e5668]"
-                >
-                  Recurring schedule
-                </label>
-                <select
-                  id="recurring-schedule"
-                  value={scheduleFreq}
-                  onChange={(event) => setScheduleFreq(event.target.value)}
-                  className="h-9 w-full rounded-lg border border-[#e9ebf1] bg-white px-3 text-[12.5px] text-[#161822]"
-                >
-                  <option>Daily · 08:00 UTC</option>
-                  <option>Weekly · Mondays 07:00</option>
-                  <option>Weekly · Fridays 17:00</option>
-                  <option>Monthly · 1st at 06:00</option>
-                </select>
+              <div className="mt-4 space-y-4 rounded-xl border border-[#cfcaff] bg-[#f8f7ff] p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="schedule-frequency" className="mb-1 block text-[11.5px] font-medium text-[#4e5668]">
+                      Schedule
+                    </label>
+                    <select
+                      id="schedule-frequency"
+                      value={scheduleFrequency}
+                      onChange={(event) => setScheduleFrequency(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-[#e9ebf1] bg-white px-3 text-[12.5px] text-[#161822]"
+                    >
+                      <option value="Daily">Daily</option>
+                      <option value="Weekly">Weekly</option>
+                      <option value="Monthly">Monthly</option>
+                      <option value="Custom">Custom</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="task-time-zone" className="mb-1 block text-[11.5px] font-medium text-[#4e5668]">
+                      Time zone
+                    </label>
+                    <select
+                      id="task-time-zone"
+                      value={timeZone}
+                      onChange={(event) => setTimeZone(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-[#e9ebf1] bg-white px-3 text-[12.5px] text-[#161822]"
+                    >
+                      {((Intl as unknown as { supportedValuesOf?: (key: "timeZone") => string[] }).supportedValuesOf?.("timeZone") ?? ["Asia/Kolkata", "UTC"]).map((zone) => (
+                        <option key={zone} value={zone}>{zone}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="task-start-date" className="mb-1 block text-[11.5px] font-medium text-[#4e5668]">
+                      Start date
+                    </label>
+                    <input
+                      id="task-start-date"
+                      type="date"
+                      min={startDate}
+                      value={startDate}
+                      onChange={(event) => {
+                        setStartDate(event.target.value);
+                        if (endDate && event.target.value > endDate) setEndDate("");
+                      }}
+                      className="h-10 w-full rounded-lg border border-[#e9ebf1] bg-white px-3 text-[12.5px] text-[#161822]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="task-end-date" className="mb-1 block text-[11.5px] font-medium text-[#4e5668]">
+                      End date <span className="font-normal text-[#717a8e]">(optional)</span>
+                    </label>
+                    <input
+                      id="task-end-date"
+                      type="date"
+                      min={startDate}
+                      value={endDate}
+                      onChange={(event) => setEndDate(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-[#e9ebf1] bg-white px-3 text-[12.5px] text-[#161822]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="task-token-budget" className="mb-1 block text-[11.5px] font-medium text-[#4e5668]">
+                      Token budget per execution
+                    </label>
+                    <input
+                      id="task-token-budget"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={tokenBudget}
+                      onChange={(event) => setTokenBudget(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-[#e9ebf1] bg-white px-3 text-[12.5px] text-[#161822]"
+                      placeholder="10000"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="maximum-recurring-budget" className="mb-1 block text-[11.5px] font-medium text-[#4e5668]">
+                      Maximum recurring budget
+                    </label>
+                    <input
+                      id="maximum-recurring-budget"
+                      type="text"
+                      value={maximumRecurringBudget}
+                      onChange={(event) => setMaximumRecurringBudget(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-[#e9ebf1] bg-white px-3 text-[12.5px] text-[#161822]"
+                      placeholder="$240 / month"
+                      maxLength={100}
+                    />
+                  </div>
+                </div>
               </div>
             )}
           </section>
@@ -359,17 +521,19 @@ export default function NewTaskDesign() {
         <div className="flex flex-col gap-5">
           <section className="rounded-xl border border-[#e9ebf1] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
             <h2 className="text-[14.5px] font-semibold text-[#161822]">
-              D. Ready to dispatch
+              D. Ready to match
             </h2>
             <p className="mt-0.5 text-[12px] text-[#717a8e]">
-              Nothing is charged until you confirm an agent and environment
+              Review available approved agents and estimated task pricing
             </p>
 
             <dl className="mt-4 space-y-2.5 border-t border-[#f0f2f7] pt-4 text-[12.5px]">
               <div className="flex justify-between gap-2">
                 <dt className="text-[#717a8e]">Agent</dt>
                 <dd className="truncate font-semibold text-[#161822]">
-                  {selectedAgent.name}
+                  {agentsLoading
+                    ? "Loading approved agents…"
+                    : `${agents.length} approved agent${agents.length === 1 ? "" : "s"} available`}
                 </dd>
               </div>
               <div className="flex justify-between">
@@ -393,25 +557,33 @@ export default function NewTaskDesign() {
               <div className="flex justify-between">
                 <dt className="text-[#717a8e]">Est. tokens</dt>
                 <dd className="font-semibold tabular-nums text-[#161822]">
-                  {formatNumber(estimatedTokens)}
+                  {formatNumber(estimatedTokens)} approx.
                 </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-[#717a8e]">Est. AI cost</dt>
                 <dd className="font-semibold tabular-nums text-[#161822]">
-                  ${estimatedCost}
+                  {estimatedCostMin === null
+                    ? "Not available"
+                    : estimatedCostMin === estimatedCostMax
+                      ? `$${estimatedCostMin.toFixed(2)} / task`
+                      : `$${estimatedCostMin.toFixed(2)} – $${estimatedCostMax!.toFixed(2)} / task`}
                 </dd>
               </div>
             </dl>
 
             <button
               type="button"
-              className="mt-4 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#645cff] text-[13px] font-semibold text-white hover:bg-[#534be6]"
+              onClick={handleSubmit}
+              disabled={submitting || agentsLoading}
+              className="mt-4 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#645cff] text-[13px] font-semibold text-white hover:bg-[#534be6] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Sparkles size={16} />
-              {duration === "ongoing"
-                ? "Start & schedule task"
-                : "Start AI task"}
+              {submitting
+                ? "Analysing your task…"
+                : duration === "ongoing"
+                  ? "Start & schedule task"
+                  : "Start AI task"}
             </button>
 
             <p className="mt-2.5 text-center text-[11px] leading-snug text-[#717a8e]">

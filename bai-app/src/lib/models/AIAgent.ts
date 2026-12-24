@@ -67,6 +67,14 @@ const securitySchema = new Schema(
   { _id: false },
 );
 
+const providerModelSchema = new Schema(
+  {
+    provider: { type: String, required: true, trim: true, maxlength: 120 },
+    model: { type: String, required: true, trim: true, maxlength: 200 },
+  },
+  { _id: false },
+);
+
 const aiAgentSchema = new Schema(
   {
     ownerAgentId: {
@@ -80,6 +88,7 @@ const aiAgentSchema = new Schema(
     category: { type: String, required: true, trim: true, maxlength: 120 },
     provider: { type: String, required: true, trim: true, maxlength: 120 },
     model: { type: String, required: true, trim: true, maxlength: 200 },
+    providerModels: { type: [providerModelSchema], default: [] },
     language: { type: String, required: true, trim: true, maxlength: 80, default: "English" },
     integrationType: {
       type: String,

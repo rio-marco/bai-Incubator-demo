@@ -13,6 +13,7 @@ const ALLOWED_TOP_LEVEL = new Set([
   "category",
   "provider",
   "model",
+  "providerModels",
   "language",
   "integrationType",
   "endpoint",
@@ -78,6 +79,7 @@ export type NormalizedAIAgentInput = {
   category: string;
   provider: string;
   model: string;
+  providerModels: { provider: string; model: string }[];
   language: string;
   integrationType: AIAgentIntegrationType;
   endpoint: string;
@@ -117,6 +119,7 @@ export type NormalizedAIAgentInput = {
 
 export function validateAIAgentCreateInput(
   body: unknown,
+  options: { allowMissingApiKey?: boolean } = {},
 ): { value: NormalizedAIAgentInput } | { error: string; status: 400 } {
   const raw = asObject(body);
   if (!raw) return { error: "Invalid request body.", status: 400 };
@@ -125,8 +128,31 @@ export function validateAIAgentCreateInput(
   const name = readString(data.name);
   const description = readString(data.description);
   const category = readString(data.category);
-  const provider = readString(data.provider);
-  const model = readString(data.model);
+  const legacyProvider = readString(data.provider);
+  const legacyModel = readString(data.model);
+  const providerModelsRaw = Array.isArray(data.providerModels) ? data.providerModels : null;
+  const providerModels = providerModelsRaw
+    ? providerModelsRaw.map((item) => {
+        const pair = asObject(item);
+        return {
+          provider: readString(pair?.provider),
+          model: readString(pair?.model),
+        };
+      })
+    : [];
+  if (providerModelsRaw && (
+    providerModels.length === 0 ||
+    providerModels.length > 20 ||
+    providerModels.some((pair) => !pair.provider || !pair.model ||
+      pair.provider.length > 120 || pair.model.length > 200)
+  )) {
+    return { error: "Add 1 to 20 valid provider and model pairs.", status: 400 };
+  }
+  const provider = providerModels[0]?.provider ?? legacyProvider;
+  const model = providerModels[0]?.model ?? legacyModel;
+  const normalizedProviderModels = providerModelsRaw
+    ? providerModels as { provider: string; model: string }[]
+    : (provider && model ? [{ provider, model }] : []);
   const language = readString(data.language) || "English";
   const integrationType = readString(data.integrationType) as AIAgentIntegrationType;
   const endpoint = readString(data.endpoint);
@@ -257,14 +283,19 @@ export function validateAIAgentCreateInput(
     const responseFormat = readString(apiRaw.responseFormat);
     const healthCheckEndpoint = readString(apiRaw.healthCheckEndpoint);
     const webhookEndpoint = readString(apiRaw.webhookEndpoint);
-    const apiKeyPlain = typeof apiRaw.apiKey === "string" ? apiRaw.apiKey : null;
+    const apiKeyPlain = apiRaw.apiKey === undefined && options.allowMissingApiKey
+      ? ""
+      : typeof apiRaw.apiKey === "string" ? apiRaw.apiKey : null;
 
     if (!AI_AGENT_REQUEST_FORMATS.includes(requestFormat)) {
       return { error: "Request format must be JSON, Multipart, or GraphQL.", status: 400 };
     }
     if (responseFormat === null || !responseFormat) return { error: "Response format is required.", status: 400 };
     if (tooLong(responseFormat, 120)) return { error: "Response format must be 120 characters or fewer.", status: 400 };
-    if (apiKeyPlain === null || !apiKeyPlain.trim()) return { error: "API key is required.", status: 400 };
+    if (apiKeyPlain === null) return { error: "API key must be a string.", status: 400 };
+    if (!options.allowMissingApiKey && !apiKeyPlain.trim()) {
+      return { error: "API key is required.", status: 400 };
+    }
     if (apiKeyPlain.length > 4096) return { error: "API key is too long.", status: 400 };
     if (healthCheckEndpoint === null || !healthCheckEndpoint || tooLong(healthCheckEndpoint, 2048) || !isHttpUrl(healthCheckEndpoint)) {
       return { error: "Health-check endpoint must be a valid HTTP(S) URL.", status: 400 };
@@ -289,6 +320,7 @@ export function validateAIAgentCreateInput(
       category,
       provider,
       model,
+      providerModels: normalizedProviderModels,
       language,
       integrationType,
       endpoint,
@@ -318,6 +350,15 @@ export function toPublicAIAgent(doc: Record<string, unknown>) {
     category: String(doc.category ?? ""),
     provider: String(doc.provider ?? ""),
     model: String(doc.model ?? ""),
+    providerModels: Array.isArray(doc.providerModels) && doc.providerModels.length
+      ? doc.providerModels
+          .map((item) => asObject(item))
+          .filter((item): item is Plain => Boolean(item))
+          .map((item) => ({
+            provider: String(item.provider ?? ""),
+            model: String(item.model ?? ""),
+          }))
+      : [{ provider: String(doc.provider ?? ""), model: String(doc.model ?? "") }],
     language: String(doc.language ?? ""),
     integrationType: String(doc.integrationType ?? ""),
     endpoint: String(doc.endpoint ?? ""),

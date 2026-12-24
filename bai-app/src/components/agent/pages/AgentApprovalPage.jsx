@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Clock, Lock, RefreshCw, XCircle } from "lucide-react";
+import { Check, Clock, Lock, Pencil, RefreshCw, XCircle } from "lucide-react";
 import { Button, Card, PageHeader, StatusPill } from "../ui/Primitives";
 
 function formatDate(value) {
@@ -35,7 +35,7 @@ function DetailRow({ label, value }) {
   );
 }
 
-function AgentApprovalPage({ agentId }) {
+function AgentApprovalPage({ agentId, onNavigate }) {
   const [agent, setAgent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -107,6 +107,11 @@ function AgentApprovalPage({ agentId }) {
         title="AI Agent Review Status"
         subtitle="Review status is based on the saved submission record. This page does not allow provider self-approval."
         actions={<div className="flex items-center gap-2">
+          {agent.reviewStatus !== "Approved" ? (
+            <Button onClick={() => onNavigate(`/agent/my-agents/${agent.id}/edit`)}>
+              <Pencil className="h-3.5 w-3.5" />Edit
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={() => void load()}><RefreshCw className="h-3.5 w-3.5" />Refresh</Button>
           <StatusPill status={agent.reviewStatus || "Pending"} />
         </div>}
@@ -153,7 +158,7 @@ function AgentApprovalPage({ agentId }) {
               <dl>
                 <DetailRow label="Name" value={agent.name} />
                 <DetailRow label="Category" value={agent.category} />
-                <DetailRow label="Provider / model" value={`${agent.provider} / ${agent.model}`} />
+                <DetailRow label="Provider / model" value={(agent.providerModels?.length ? agent.providerModels : [{ provider: agent.provider, model: agent.model }]).map((pair) => `${pair.provider} / ${pair.model}`).join(" · ")} />
                 <DetailRow label="Language" value={agent.language} />
                 <DetailRow label="Integration type" value={agent.integrationType} />
                 <DetailRow label="Endpoint" value={agent.endpoint} />
